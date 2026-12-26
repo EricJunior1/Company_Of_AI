@@ -13,6 +13,9 @@
 # testing
 /coverage
 
+# copied from node_modules by copy-parsers.mjs
+/public/parsers/
+
 # next.js
 /.next/
 /out/

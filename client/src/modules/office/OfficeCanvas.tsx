@@ -12,6 +12,7 @@ import { NeutralToneMapping } from "three";
 import { AgentSheet } from "@/modules/agent/AgentSheet";
 import { useAgentSettings } from "@/modules/agent/useAgentSettings";
 import { useFullView } from "@/modules/shell/store";
+import { useOfficeDialog } from "@/modules/vault/store";
 import { Agent } from "./Agent";
 import type { AgentId, AgentLook } from "./agents";
 import { BACKGROUNDS, backgroundImage } from "./backgrounds";
@@ -137,6 +138,15 @@ export default function OfficeCanvas({
     setOpened(null);
     setDecor(id);
   };
+  /** Something that can be changed was clicked. The Vault opens instead, unless the user is decorating. */
+  const pick = (id: SlotId) => {
+    if (hand) return;
+    if (id === "vault" && !decor) {
+      setSelected(null);
+      setOpened(null);
+      useOfficeDialog.getState().openVault();
+    } else change(id);
+  };
   /** The Decor button: starts with the first thing you can change; its Next button shows the others. */
   const toggleDecor = () => {
     if (decor) return setDecor(null);
@@ -240,10 +250,7 @@ export default function OfficeCanvas({
             {room === "office" ? (
               <>
                 <OfficeModel onSelect={select} labels={!decor} />
-                <OfficeDecor
-                  picked={decor}
-                  onPick={(id) => !hand && change(id)}
-                />
+                <OfficeDecor picked={decor} onPick={pick} />
                 {team.map((look) => (
                   <Agent
                     key={look.id}

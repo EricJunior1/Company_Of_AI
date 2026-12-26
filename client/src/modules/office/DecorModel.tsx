@@ -15,6 +15,7 @@ import {
 } from "three";
 import { seesLeftWall } from "./baked";
 import { modelOf, type Slot } from "./decor";
+import { type Part, VaultDoors } from "./VaultDoors";
 
 const POP = 0.45; // seconds a new item takes to appear
 
@@ -54,7 +55,8 @@ export function DecorModel({
   );
 
   useEffect(() => {
-    parts.item.material.color.setScalar(lit ? 1.12 : 1);
+    for (const [name, { material }] of Object.entries(parts))
+      if (!isShadow(name)) material.color.setScalar(lit ? 1.12 : 1);
     invalidate();
   }, [lit, parts, invalidate]);
 
@@ -70,7 +72,7 @@ export function DecorModel({
     const t = calm ? 1 : Math.min(1, (performance.now() - born) / 1000 / POP);
     grow.current.scale.setScalar(Math.max(0.01, springy(t)));
     for (const [name, { material }] of Object.entries(parts))
-      if (name !== "item") material.opacity = t;
+      if (isShadow(name)) material.opacity = t;
     done.current = t === 1;
     if (!done.current) invalidate();
   });
@@ -86,7 +88,7 @@ export function DecorModel({
   return (
     <group ref={all}>
       {Object.entries(parts)
-        .filter(([name]) => name !== "item")
+        .filter(([name]) => isShadow(name))
         .map(([name, { mesh, material }]) => (
           <mesh
             key={name}
@@ -99,27 +101,36 @@ export function DecorModel({
       {/* it grows from the place where it stands */}
       <group ref={grow} position={slot.at}>
         {/* biome-ignore lint/a11y/noStaticElementInteractions: three.js object, not a DOM element */}
-        <mesh
+        <group
           position={[-x, -y, -z]}
-          geometry={parts.item.mesh.geometry}
-          material={parts.item.material}
           onPointerOver={(e) => answers(e) && onHover(true)}
           onPointerOut={() => onHover(false)}
           onClick={(e) => answers(e) && onClick()}
-        />
+        >
+          <mesh
+            geometry={parts.item.mesh.geometry}
+            material={parts.item.material}
+          />
+          {slot.id === "vault" && <VaultDoors item={item} parts={parts} />}
+        </group>
       </group>
     </group>
   );
 }
 
-/** The file has the thing itself ("item") and its shadow on the floor and walls ("shadow", "shadow_left"). */
+const isShadow = (name: string) => name.startsWith("shadow");
+
+/**
+ * The file has the thing itself ("item") and its shadow on the floor and walls ("shadow", "shadow_left").
+ * A vault also has its doors, each with its own name.
+ */
 function partsOf(scene: Group) {
-  const parts: Record<string, { mesh: Mesh; material: MeshBasicMaterial }> = {};
+  const parts: Record<string, Part> = {};
   scene.traverse((o) => {
     const mesh = o as Mesh;
     if (!mesh.isMesh) return;
     const { map } = mesh.material as MeshStandardMaterial;
-    const shadow = mesh.name !== "item";
+    const shadow = isShadow(mesh.name);
     if (map && !shadow) map.anisotropy = 8;
     if (map && shadow) {
       // smaller copies would mix the pieces that lie side by side in this picture

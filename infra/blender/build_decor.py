@@ -32,7 +32,7 @@ import bpy  # noqa: E402
 import decor_items as items  # noqa: E402
 import numpy as np  # noqa: E402
 import office_lib as lib  # noqa: E402
-from mathutils import Vector  # noqa: E402
+from mathutils import Matrix, Vector  # noqa: E402
 
 FAST = "FAST" in os.environ
 E = 5.045  # inside of the walls: they stand at 5.05
@@ -94,7 +94,43 @@ def original_for_empty_wall():
 def show_only(name):
     """Every fixed thing, plus one swappable item (or none)."""
     for n, ob in lib.FINAL.items():
-        ob.hide_render = "__" in n and n != name
+        ob.hide_render = "__" in n and item_of(n) != name
+
+
+def item_of(name):
+    """vault__safe__door -> vault__safe: a door belongs to its vault."""
+    return "__".join(name.split("__")[:2])
+
+
+def bake_with_doors(name):
+    """The thing itself, and its doors as parts that can open. With the doors shut it would be black inside and
+    on their backs, so each is baked without the other. Drawers are baked pulled out. Returns the parts."""
+    doors = [n for n in lib.FINAL if n.startswith(f"{name}__")]
+    for d in doors:
+        lib.FINAL[d].hide_render = True
+    if doors:
+        quality(768, 72)
+    body = lib.bake_sheet(name, [name])
+    parts = [dress(lib.FINAL[name], "item", baked_material("baked", body))]
+    parts[0].hide_render = True
+    if doors:
+        drawers = any(items.PULLED[d] for d in doors)
+        lib.FINAL[name].hide_render = not drawers
+        for d in doors:
+            lib.FINAL[d].hide_render = False
+            lib.FINAL[d].location = lib.ROOT @ Vector((0, 0, items.PULLED[d]))
+        bpy.context.view_layer.update()
+        quality(512, 72)
+        m = baked_material("baked_doors", lib.bake_sheet(f"{name}_doors", doors))
+        for d in doors:
+            lib.FINAL[d].location = (0, 0, 0)
+            bpy.context.view_layer.update()
+            part = dress(lib.FINAL[d], d.split("__")[2], m)
+            pivot = lib.ROOT @ items.PIVOTS[d]
+            part.data.transform(Matrix.Translation(-pivot))
+            part.matrix_world = Matrix.Translation(pivot)
+            parts.append(part)
+    return parts
 
 
 # ---------- shadows ----------
@@ -252,14 +288,14 @@ def bake_items(wanted):
         samples = 24 if FAST else 80
         show_only(None)
         empty = light_on(shadow, size, samples)
-        for name in [f for f in lib.FINAL if f.startswith(f"{slot}__")]:
+        for name in [f for f in lib.FINAL if f.startswith(f"{slot}__") and f == item_of(f)]:
             item = name.split("__")[1]
             show_only(name)
             shadow.hide_render = False
             img = shadow_image(slot, light_on(shadow, size, samples), empty)
             shadow.hide_render = True
             quality(1024 if slot == "lounge" else 512, 72)
-            baked = lib.bake_sheet(name, [name])
+            things = bake_with_doors(name)
             m = baked_material("shadow", img, see_through=True)
             parts = []
             left = [i for i, p in enumerate(SLOTS[slot][4]) if p[0] == "left"]
@@ -269,7 +305,7 @@ def bake_items(wanted):
                     keep_faces(ob, [i for i in range(n) if i not in drop])
                     shrink_uv(ob, n, side)
                     parts.append(ob)
-            export(OUT / f"models/decor/{slot}/{item}.glb", [dress(lib.FINAL[name], "item", baked_material("baked", baked)), *parts])
+            export(OUT / f"models/decor/{slot}/{item}.glb", [*things, *parts])
         bpy.data.objects.remove(shadow, do_unlink=True)
 
 
@@ -299,9 +335,8 @@ def picture(path, name, size, samples, wall_item):
     """One item from the office's own angle, on nothing."""
     s = bpy.context.scene
     for n, ob in lib.FINAL.items():
-        ob.hide_render = n != name
-    ob = lib.FINAL[name]
-    pts = [ob.matrix_world @ v.co for v in ob.data.vertices]
+        ob.hide_render = item_of(n) != name
+    pts = [ob.matrix_world @ v.co for n, ob in lib.FINAL.items() if item_of(n) == name for v in ob.data.vertices]
     ahead = Vector((0.12, -1, 0.05) if wall_item else (0.592, -0.592, 0.548)).normalized()
     quat = ahead.to_track_quat("Z", "Y")
     flat = [quat.inverted() @ p for p in pts]
@@ -331,7 +366,7 @@ def picture(path, name, size, samples, wall_item):
 
 def pictures(folder, size, samples):
     done = set()
-    for name in [n for n in lib.FINAL if "__" in n]:
+    for name in [n for n in lib.FINAL if "__" in n and n == item_of(n)]:
         slot, item = name.split("__")
         key = f"{slot.split('_')[0]}_{item}"
         if key in done or slot == "painting_lounge":

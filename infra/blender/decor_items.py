@@ -9,7 +9,7 @@ import random
 import bmesh
 import office_lib as lib
 from mathutils import Vector
-from office_lib import _obj, box, cyl, group, laptop, sphere
+from office_lib import _obj, box, cyl, group, laptop, plane, sphere
 
 # The bakes are shown without the usual screen curve, which makes colours darker and stronger than their code.
 # So here a colour is written the way it should LOOK, and `screen` finds the material colour for it.
@@ -366,37 +366,110 @@ def art_waves():
 
 
 # ---------- vault: must stay a place where documents live ----------
+PIVOTS = {}  # door -> the point it turns around, in the space of its vault
+PULLED = {}  # drawer -> how far it is out while its light is baked
+
+
+def door(name, pivot, pulled=0.0):
+    """Everything made inside is a door: a part of its own that the app can open (client/src/modules/office/VaultDoors.tsx)."""
+    full = f"{lib.GROUP[-1]}__{name}"
+    PIVOTS[full], PULLED[full] = lib.STACK[-1] @ Vector(pivot), pulled
+    return group(name=full)
+
+
+def hollow(size, pos, mat, wall, r):
+    """A box that is open at the front."""
+    bm = bmesh.new()
+    bmesh.ops.create_cube(bm, size=1.0)
+    bmesh.ops.scale(bm, vec=Vector(size), verts=bm.verts)
+    bm.normal_update()
+    front = [f for f in bm.faces if f.normal.z > 0.9]
+    bmesh.ops.inset_region(bm, faces=front, thickness=wall)
+    front = bmesh.ops.extrude_discrete_faces(bm, faces=front)["faces"]
+    bmesh.ops.translate(bm, vec=(0, 0, wall - size[2]), verts=front[0].verts)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    ob = _obj(bm, mat, pos, (0, 0, 0), 1.0, r, 3)
+    ob.modifiers["bevel"].limit_method = "ANGLE"
+    return ob
+
+
+def folders(x0, x1, y, z, mats, h=0.27, d=0.36):
+    """A row of files that stand between x0 and x1; one leans."""
+    n = int((x1 - x0) / 0.052)
+    for k in range(n):
+        tall = h * (1 - (k * 5 % 3) * 0.07)
+        box((0.04, tall, d), (x0 + (k + 0.5) * (x1 - x0) / n, y + tall / 2, z), (0, 0, 0.1 if k == n - 1 else 0), mat=mats[k % len(mats)], r=0.006)
+        box((0.022, 0.07, 0.004), (x0 + (k + 0.5) * (x1 - x0) / n, y + tall * 0.62, z + d / 2 + 0.002), mat="paper")
+
+
+def file_cabinet():
+    """The cabinet of build_office.py: three drawers full of files. All pulled out, they make a staircase."""
+    hollow((0.9, 1.35, 0.75), (0, 0.675, 0), "metal", 0.07, 0.03)
+    for y, h in ((0.115, 0.09), (0.52, 0.08), (0.92, 0.08)):
+        box((0.78, h, 0.03), (0, y, 0.36), mat="metal")
+    for k, (y, out) in enumerate(((0.32, 0.5), (0.72, 0.34), (1.12, 0.18))):
+        with door(f"drawer_{k + 1}", (0, y, 0.38), pulled=out), group((0, y, 0.38)):
+            box((0.8, 0.36, 0.03), mat="metal", r=0.012)
+            box((0.3, 0.04, 0.04), (0, 0.06, 0.03), mat="metal_dark", r=0.01)
+            plane(0.2, 0.07, (0, -0.06, 0.017), mat="paper")
+            box((0.7, 0.015, 0.6), (0, -0.14, -0.31), mat="metal_dark")
+            box((0.7, 0.2, 0.015), (0, -0.05, -0.61), mat="metal_dark")
+            for s in (-1, 1):
+                box((0.015, 0.2, 0.6), (s * 0.345, -0.05, -0.31), mat="metal_dark")
+            for i in range(9):
+                box((0.6, 0.25 - (i % 3) * 0.015, 0.03), (0, -0.01, -0.07 - i * 0.06), (-0.08, 0, 0), mat=("cream", "sky", "mustard", "sage_fabric")[(i + k) % 4], r=0.004)
+                box((0.12, 0.035, 0.012), (-0.2 + (i % 4) * 0.13, 0.13, -0.08 - i * 0.06), mat="paper")
+    for i, c in enumerate(("blue", "yellow", "orange")):
+        box((0.06, 0.3, 0.42), (-0.25 + i * 0.09, 1.5, 0), (0, 0, -0.3 if i == 2 else 0), mat=c, r=0.008)
+
+
 def oak_cabinet():
     """Slatted oak doors on slim black legs."""
-    box((1.0, 1.1, 0.68), (0, 0.72, 0), mat="wood", r=0.03)
+    hollow((1.0, 1.1, 0.68), (0, 0.72, 0), "wood", 0.06, 0.018)
     for x in (-0.42, 0.42):
         for z in (-0.26, 0.26):
             cyl(0.018, 0.014, 0.18, (x, 0.09, z), mat="frame", segs=10)
-    for s in (-1, 1):
-        box((0.46, 0.98, 0.02), (s * 0.24, 0.72, 0.345), mat="wood_dark", r=0.005)
-        for k in range(9):
-            box((0.028, 0.96, 0.026), (s * 0.24 + (k - 4) * 0.049, 0.72, 0.362), mat="wood", r=0.009)
-        box((0.022, 0.26, 0.03), (s * 0.03, 0.75, 0.395), mat="frame", r=0.008)
+    for y in (0.56, 0.88):
+        box((0.88, 0.022, 0.5), (0, y, 0.0), mat="wood")
+    folders(-0.42, 0.42, 0.24, 0, ("sky", "cream", "sky_deep", "sand"))
+    folders(-0.42, 0.1, 0.575, 0, ("terracotta", "peach", "cream"))
+    small_book_stack((0.27, 0.575, 0.08), ("navy", "mustard", "cream"))
+    folders(-0.1, 0.42, 0.895, 0, ("sage_fabric", "cream", "mustard"), h=0.25)
+    small_book_stack((-0.27, 0.895, 0.08), ("safe", "rose", "cream"))
+    for s, name in ((-1, "door_left"), (1, "door_right")):
+        with door(name, (s * 0.47, 0.72, 0.345)):
+            box((0.46, 0.98, 0.02), (s * 0.24, 0.72, 0.345), mat="wood_dark", r=0.005)
+            for k in range(9):
+                box((0.028, 0.96, 0.026), (s * 0.24 + (k - 4) * 0.049, 0.72, 0.362), mat="wood", r=0.009)
+            box((0.022, 0.26, 0.03), (s * 0.03, 0.75, 0.395), mat="frame", r=0.008)
     vase((-0.28, 1.27, 0.02), "terracotta", 1.05)
     small_book_stack((0.2, 1.27, 0.04), ("safe", "mustard", "cream"))
 
 
 def safe():
     """A round-edged steel safe with a brass wheel."""
-    soft((0.95, 1.12, 0.74), (0, 0.64, 0), mat="safe", r=0.07)
+    smooth(hollow((0.95, 1.12, 0.74), (0, 0.64, 0), "safe", 0.11, 0.05))
     for x in (-0.34, 0.34):
         for z in (-0.24, 0.24):
             cyl(0.05, 0.045, 0.1, (x, 0.05, z), mat="metal_dark", segs=14)
-    box((0.76, 0.92, 0.05), (0, 0.64, 0.375), mat="safe_door", r=0.03, segs=3)
+    box((0.73, 0.022, 0.5), (0, 0.62, -0.02), mat="metal")
+    folders(-0.34, 0.12, 0.635, 0, ("cream", "sky", "mustard", "rose"), h=0.33, d=0.4)
+    small_book_stack((0.24, 0.635, 0.08), ("sage_fabric", "cream", "terracotta"))
+    folders(-0.34, 0.34, 0.195, 0, ("sky", "cream", "lilac_soft", "sand"), h=0.33, d=0.4)
     for y in (0.36, 0.92):
         cyl(0.026, 0.026, 0.14, (-0.405, y, 0.39), mat="gold", segs=12, bevel=0.005)
-    with group((0.02, 0.64, 0.43)):
+    with door("door", (-0.39, 0.64, 0.39)):
+        box((0.76, 0.92, 0.05), (0, 0.64, 0.375), mat="safe_door", r=0.024, segs=3)
+        box((0.6, 0.76, 0.03), (0, 0.64, 0.34), mat="metal", r=0.012)
+        for y in (0.4, 0.64, 0.88):  # the bolts
+            cyl(0.02, 0.02, 0.09, (0.31, y, 0.335), (0, 0, math.pi / 2), mat="gold", segs=12, bevel=0.004)
+        cyl(0.05, 0.05, 0.03, (0.27, 0.95, 0.4), (math.pi / 2, 0, 0), mat="metal", segs=20, bevel=0.006)
+    with door("wheel", (0.02, 0.64, 0.43)), group((0.02, 0.64, 0.43)):
         pts = [(math.cos(t) * 0.15, math.sin(t) * 0.15, 0.05) for t in (TAU * k / 32 for k in range(32))]
         tube(pts, 0.017, "gold", closed=True, segs=10)
         cyl(0.05, 0.06, 0.09, (0, 0, 0.02), (math.pi / 2, 0, 0), mat="gold", segs=20, bevel=0.008)
         for k in range(3):
             box((0.3, 0.02, 0.018), (0, 0, 0.05), (0, 0, k * math.pi / 3), mat="gold", r=0.005)
-    cyl(0.05, 0.05, 0.03, (0.27, 0.95, 0.4), (math.pi / 2, 0, 0), mat="metal", segs=20, bevel=0.006)
     for x, y, z in ((-0.13, 1.235, 0.05), (0.09, 1.235, 0.02), (-0.02, 1.305, 0.035)):  # three gold bars
         box((0.2, 0.07, 0.3), (x, y, z), (0, 0.12, 0), mat="gold", r=0.012)
 
@@ -406,12 +479,18 @@ def color_lockers():
     box((1.0, 0.08, 0.62), (0, 0.04, 0), mat="charcoal", r=0.01)
     for i, m in enumerate(("sage_fabric", "mustard", "lilac_soft")):
         x = (i - 1) * 0.33
-        box((0.322, 1.5, 0.64), (x, 0.83, 0), mat=m, r=0.022, segs=3)
-        box((0.27, 1.4, 0.02), (x, 0.83, 0.325), mat=m, r=0.012)
-        for k in range(4):
-            box((0.15, 0.012, 0.012), (x, 1.36 - k * 0.045, 0.334), mat="charcoal")
-        box((0.022, 0.13, 0.03), (x + 0.095, 0.84, 0.345), mat="gold", r=0.007)
-        box((0.09, 0.055, 0.01), (x, 1.1, 0.336), mat="cream", r=0.004)
+        hollow((0.322, 1.5, 0.64), (x, 0.83, 0), m, 0.055, 0.016)
+        for y in (0.52, 0.95):
+            box((0.212, 0.018, 0.48), (x, y, 0), mat="cream")
+        folders(x - 0.1, x + 0.1, 0.14, 0, ("cream", "sky", "terracotta_soft"), h=0.31)
+        folders(x - 0.1, x + 0.1, 0.53, 0, (("rose", "cream"), ("sky", "cream"), ("sand", "sage_fabric"))[i], h=0.31)
+        folders(x - 0.1, x + 0.1, 0.96, 0, (("sand", "sky"), ("terracotta_soft", "cream"), ("cream", "mustard"))[i], h=0.33)
+        with door(f"door_{i + 1}", (x - 0.135, 0.83, 0.32)):
+            box((0.27, 1.4, 0.02), (x, 0.83, 0.325), mat=m, r=0.009)
+            for k in range(4):
+                box((0.15, 0.012, 0.012), (x, 1.36 - k * 0.045, 0.334), mat="charcoal")
+            box((0.022, 0.13, 0.03), (x + 0.095, 0.84, 0.345), mat="gold", r=0.007)
+            box((0.09, 0.055, 0.01), (x, 1.1, 0.336), mat="cream", r=0.004)
     small_book_stack((-0.3, 1.58, 0), ("navy", "rose", "cream"))
     sphere(0.1, (0.3, 1.68, 0.02), mat="terracotta", segs=20, rings=14)
 

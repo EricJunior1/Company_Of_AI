@@ -45,7 +45,7 @@ Do not add new top-level folders or deep nesting without updating this table and
 9. **Numbers are measured or labelled as estimates.** Never write a performance or scale number into README/resume text unless it comes from a result in `docs/`.
 
 ## Language boundaries
-- Rust only for the hot, always-on, security-critical path (gateway, policy, sandbox controller). Keep it small.
+- Use Rust for the security-critical path, for hot paths, and wherever speed matters and Rust gives us a real edge (gateway, policy, sandbox controller today). Keep it small.
 - **Rust must be small, maintainable and easy for a new developer.** Only code that is needed now. One clear job per file, with a comment at the top saying what it does. Plain names, short functions, simple types; no clever generics, macros or lifetimes when a plain struct or function works. If a new developer cannot follow a file in a few minutes, simplify it.
 - Python for anything that changes weekly or needs the AI ecosystem.
 - TypeScript for UI, and for login (Better Auth in Next.js). Rust only checks the login token.

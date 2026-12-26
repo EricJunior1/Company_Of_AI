@@ -23,6 +23,7 @@ from office_lib import (  # noqa: E402
     REPO, WALL_H, WALL_T, box, cyl, disc, finish, group, laptop, log, office_chair, plane, plant, sphere, _obj,
 )
 import bmesh  # noqa: E402
+from decor_items import file_cabinet  # noqa: E402
 
 FLOOR = 10.4
 H = FLOOR / 2
@@ -193,14 +194,7 @@ with group((-4.55, 0, -1.6)):
 
 # vault (file cabinet)
 with group((4.6, 0, -4.62), name="obj_vault"):
-    box((0.9, 1.35, 0.75), (0, 0.675, 0), mat="metal", r=0.03)
-    for y in (0.32, 0.72, 1.12):
-        with group((0, y, 0.38)):
-            box((0.8, 0.36, 0.03), mat="metal", r=0.012)
-            box((0.3, 0.04, 0.04), (0, 0.06, 0.03), mat="metal_dark", r=0.01)
-            plane(0.2, 0.07, (0, -0.06, 0.017), mat="paper")
-    for i, c in enumerate(("blue", "yellow", "orange")):
-        box((0.06, 0.3, 0.42), (-0.25 + i * 0.09, 1.5, 0), (0, 0, -0.3 if i == 2 else 0), mat=c, r=0.008)
+    file_cabinet()
 
 # water cooler
 with group((4.5, 0, 0.6)):

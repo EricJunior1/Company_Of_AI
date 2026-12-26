@@ -37,6 +37,7 @@ services:
       APP_DATABASE_URL: postgresql://app_user:localapp@db:5432/ai_company
       AUTH_DATABASE_URL: postgresql://auth_user:localauth@db:5432/ai_company
       SARVAM_API_KEY: ${SARVAM_API_KEY:-}
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-} # writes company-info.md
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
     # No secret given: make one on first start and keep it in a volume, so logins survive restarts.
