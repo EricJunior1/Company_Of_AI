@@ -1,4 +1,4 @@
-"""db/0003_auth.sql: does sign-up make a workspace, do guests keep theirs, and is login walled off?
+"""db/0003_auth.sql and 0008_owner.sql: is there one owner, who keeps earlier work, and is login walled off?
 
     uv run pytest test_auth_db.py
 
@@ -13,22 +13,36 @@ import psycopg
 import pytest
 from psycopg import errors
 from psycopg.conninfo import make_conninfo
+
 from test_db_isolation import one, session, urls  # noqa: F401  (urls is a fixture)
 
 
 @pytest.fixture
 def db(urls):  # noqa: F811
-    """The owner connection acting as auth_user, rolled back after each test."""
+    """An installation without logins, as auth_user. Rolled back after each test."""
     with psycopg.connect(urls[0]) as c:
+        c.execute('DELETE FROM auth."user"')
         c.execute("SET ROLE auth_user")
         yield c
         c.rollback()
 
 
-def sign_up(c, name="Asha", guest=False):
-    return c.execute(
+def old_login(c, name="Asha", guest=False, used="1 day"):
+    """A login from before there was one owner. auth_user cannot make these any more."""
+    c.execute("RESET ROLE")
+    row = c.execute(
         'INSERT INTO auth."user" (name, email, "emailVerified", "isAnonymous") VALUES (%s, %s, false, %s)'
         ' RETURNING id, "tenantId", "memberId"', (name, f"{uuid.uuid4()}@test.dev", guest or None)).fetchone()
+    c.execute('INSERT INTO auth."session" ("expiresAt", token, "updatedAt", "userId")'
+              " VALUES (now(), %s, now() - %s::interval, %s)", (str(uuid.uuid4()), used, row[0]))
+    c.execute("SET ROLE auth_user")
+    return row
+
+
+def claim(c, name="Asha"):
+    owner = one(c, "SELECT auth.claim_owner(%s)", (name,))
+    return c.execute('SELECT id, "tenantId", "memberId", email, "isOwner", "isAnonymous" FROM auth."user"'
+                     " WHERE id = %s", (owner,)).fetchone()
 
 
 def as_owner(c, query, args=()):
@@ -38,60 +52,50 @@ def as_owner(c, query, args=()):
     return rows
 
 
-def add_room(c, tenant):
-    c.execute("RESET ROLE")
-    c.execute("INSERT INTO rooms (tenant_id, name) VALUES (%s, 'Sales')", (tenant,))
-    c.execute("SET ROLE auth_user")
-
-
-def test_sign_up_creates_a_workspace(db):
-    _, tenant, member = sign_up(db)
+def test_first_owner_gets_a_workspace(db):
+    _, tenant, member, email, is_owner, guest = claim(db)
+    assert (email, is_owner, guest) == ("owner@localhost", True, False)
     assert as_owner(db, "SELECT name FROM tenants WHERE id = %s", (tenant,)) == [("Asha's company",)]
     assert as_owner(db, "SELECT name FROM users WHERE tenant_id = %s AND id = %s", (tenant, member)) == [("Asha",)]
 
 
-def test_two_sign_ups_never_share_a_workspace(db):
-    assert sign_up(db)[1] != sign_up(db)[1]
+def test_there_is_only_ever_one_owner(db):
+    assert claim(db)[0] == claim(db, "Ravi")[0]
+    assert one(db, 'SELECT count(*) FROM auth."user"') == 1
 
 
-def test_browser_cannot_choose_a_workspace(db):
-    victim = sign_up(db)[1]
-    tenant = one(db, 'INSERT INTO auth."user" (name, email, "emailVerified", "tenantId") VALUES (%s, %s, false, %s)'
-                     ' RETURNING "tenantId"', ("Eve", "eve@test.dev", victim))
-    assert tenant != victim
-
-
-def test_login_role_cannot_move_someone_to_another_workspace(db):
-    user, victim = sign_up(db)[0], sign_up(db)[1]
-    with pytest.raises(errors.InsufficientPrivilege):
-        db.execute('UPDATE auth."user" SET "tenantId" = %s WHERE id = %s', (victim, user))
-
-
-def test_guest_keeps_their_work_after_signing_up(db):
-    guest, guest_tenant, guest_member = sign_up(db, "Guest", guest=True)
-    add_room(db, guest_tenant)
-    account, empty_tenant, _ = sign_up(db)
-    for _ in range(2):  # safe to run twice
-        db.execute("SELECT auth.keep_guest_workspace(%s, %s)", (guest, account))
-    assert db.execute('SELECT "tenantId", "memberId" FROM auth."user" WHERE id = %s', (account,)).fetchone() == (
-        guest_tenant, guest_member)
+def test_a_guest_from_before_keeps_their_workspace(db):
+    guest = old_login(db, "Guest", guest=True)
+    owner = claim(db)
+    assert owner[:3] == guest and owner[3:] == ("owner@localhost", True, False)
     assert as_owner(db, "SELECT u.name, t.name FROM users u JOIN tenants t ON t.id = u.tenant_id WHERE t.id = %s",
-                    (guest_tenant,)) == [("Asha", "Asha's company")]
-    assert as_owner(db, "SELECT 1 FROM tenants WHERE id = %s", (empty_tenant,)) == []
+                    (owner[1],)) == [("Asha", "Asha's company")]
 
 
-def test_existing_account_keeps_its_own_work(db):
-    account, tenant, _ = sign_up(db)
-    add_room(db, tenant)
-    guest = sign_up(db, "Guest", guest=True)[0]
-    db.execute("SELECT auth.keep_guest_workspace(%s, %s)", (guest, account))
-    assert one(db, 'SELECT "tenantId" FROM auth."user" WHERE id = %s', (account,)) == tenant
+def test_the_login_with_a_company_wins_over_a_newer_one(db):
+    working = old_login(db, "Asha", used="30 days")
+    db.execute("RESET ROLE")
+    db.execute("INSERT INTO vault_files (tenant_id, user_id, name, content) VALUES (%s, %s, 'company-info.md', 'x')",
+               working[1:])
+    db.execute("SET ROLE auth_user")
+    old_login(db, "Guest", guest=True, used="1 minute")
+    assert claim(db)[:3] == working
 
 
-def test_only_guests_can_be_taken_over(db):
-    victim, account = sign_up(db), sign_up(db)
-    db.execute("SELECT auth.keep_guest_workspace(%s, %s)", (victim[0], account[0]))
-    assert one(db, 'SELECT "tenantId" FROM auth."user" WHERE id = %s', (account[0],)) == account[1]
+def test_otherwise_the_login_used_last_wins(db):
+    last = old_login(db, "Asha", used="1 minute")
+    old_login(db, "Ravi", used="2 days")
+    assert claim(db)[:3] == last
+
+
+@pytest.mark.parametrize("query", [
+    'INSERT INTO auth."user" (name, email, "emailVerified") VALUES (\'Eve\', \'eve@test.dev\', false)',
+    'UPDATE auth."user" SET "isOwner" = true',
+    'UPDATE auth."user" SET "tenantId" = gen_random_uuid()',
+])
+def test_login_role_cannot_make_logins_or_move_them(db, query):
+    with pytest.raises(errors.InsufficientPrivilege):
+        db.execute(query)
 
 
 @pytest.mark.parametrize("table", ["tenants", "users", "rooms", "agents", "memories"])
@@ -112,3 +116,6 @@ def test_app_role_cannot_read_logins(urls, table):  # noqa: F811
 #
 # 2026-12-23  Windows laptop, Docker, Postgres 18. 17 passed here (73 with test_db_isolation.py) in 4.4 s.
 #   Guests keep their workspace on sign-up; auth_user cannot read app tables; app_user cannot read logins.
+#
+# 2026-12-27  Same laptop, after 0008_owner.sql (one owner, no sign-up). 80 passed with test_db_isolation.py in 7.5 s.
+#   The login with a company file becomes the owner; there is never a second one; auth_user cannot make logins.

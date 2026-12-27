@@ -7,6 +7,13 @@ Sandbox provider is **E2B only** (decided 2026-12-21, see LEARNING.md). No fallb
 ## Project in one line
 A web app where a founder runs a company of AI agents in a live 3D office. Each agent has a name, role, voice, look, memory and its own sandboxed computer; agents work overnight toward deadlines, hand work to each other, ask for approval before anything external, and give a spoken morning standup. Hosted on AWS, designed for 1M users.
 
+## This repo is the product only, no website (decided 2026-12-27)
+- **Here:** what someone needs to host Aikya themselves: login (`/auth`), the office (`/home`), settings, the agents, the server and the database. `/` only sends people to `/home`. All of it is open source.
+- **Not here:** the marketing website. It is in its own **private** repo, `aikya-website` (on ROX's computer: `R:\aikya-website`), hosted on AWS Amplify. ROX hosts only that website; users host the product.
+- `docs/` here is gitignored and is the copy we write in. `aikya-website/docs/` is its private backup: copy it over (`robocopy docs R:\aikya-website\docs /E`) when ROX asks to push docs.
+- Never add landing pages, marketing pictures, pricing, waitlists or analytics to this repo. If ROX asks for a change to "the website", "the landing page" or "web", it belongs in `aikya-website`.
+- Never mention what is inside the private repo in public docs, beyond that it exists.
+
 ## Agent architecture (decided 2026-12-21, details in SPECS §3 and §5.0–5.0c)
 - **One agent runtime, roles are configs.** Every agent runs the same LangGraph loop; a role = persona + voice + playbook/skills + Composio toolkits + KPI + approval rules + schedule. Never write per-role agent code.
 - **MVP roles: Manager, Researcher, GTM.** Seven more later as configs. The Manager is the front door (orchestrator, always reachable); specialists work in the background. Users may also talk to a specialist directly.
@@ -80,6 +87,7 @@ Benchmark and test results go at the bottom of the test file that produced them 
 Fill this in as each part is scaffolded.
 - Whole app (database, migrations, web): `docker compose up`. CI (`.github/workflows/ci.yml`) runs it plus lint, build and tests.
 - Local database (Postgres 18 + pgvector, port 5434): `docker compose -f infra/docker-compose.yml up -d --wait`, stop with `... stop` (data stays).
+- Login: one owner per installation, no sign-up (`client/src/modules/auth/owner.ts`). On localhost the password is optional; on any other address it needs https and the one-time link from the logs. Tests: `cd client; pnpm test`. On a server: `compose.server.yaml`, see README.
 - Apply migrations: `uv run db/migrate.py` (needs `DATABASE_URL`, `APP_DATABASE_URL` and `AUTH_DATABASE_URL`, see `.env.example`).
 - Database isolation tests: `cd agent/agents/test; uv run pytest test_db_isolation.py`. A new table must call `app.protect()` and be added to `TABLES` there.
 - Login tests (database side): `cd agent/agents/test; uv run pytest test_auth_db.py`.
@@ -88,6 +96,5 @@ Fill this in as each part is scaffolded.
   `docker run --rm -v "${PWD}\server:/work" -v ai-company-cargo:/usr/local/cargo/registry -w /work -e CARGO_TARGET_DIR=/work/target-linux rust:1-bookworm cargo test -p sandbox`
   (add `--env-file .env` and `-- --ignored live_` for the real-E2B test).
 - Gateway: how to run, test and change its SQL is in `server/README.md`.
-- Landing page pictures (hill, clouds, flowers): `blender -b --factory-startup --python infra/blender/build_landing_scene.py -- meadow` (other layers and `--preview` are in the file's top comment).
 - Rebuild the E2B template: `cd agent/agents/test; uv run python ../../../infra/e2b/template.py`
 

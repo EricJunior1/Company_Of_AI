@@ -1,11 +1,12 @@
-"""Makes the picture on the welcome dialog: our landing page meadow and clouds, as a watercolour.
+"""Makes the picture on the welcome dialog: a meadow and clouds, as a watercolour.
 
-    python infra/blender/paint_welcome.py            (needs numpy, scipy and Pillow, not Blender)
+    python infra/blender/paint_welcome.py <folder>   (needs numpy, scipy and Pillow, not Blender)
 
-Reads client/public/landing/*.webp (made by build_landing_scene.py) and writes client/public/welcome/meadow.webp.
+Reads meadow.webp and cloud_a/b/c.webp from <folder> (see-through layers) and writes client/public/welcome/meadow.webp.
 """
 
 import math
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -25,13 +26,13 @@ def noise(cell):
 
 
 def scene():
-    """The landing page's layers, put together for this format."""
+    """The layers, put together for this format."""
     t = np.linspace(0, 1, H)[:, None, None] ** 0.8
     sky = np.array([104, 178, 240]) * (1 - t * 1.6).clip(0, 1) + np.array([226, 243, 252]) * (t * 1.6).clip(0, 1)
     img = Image.fromarray(np.broadcast_to(sky, (H, W, 3)).astype("uint8")).convert("RGBA")
 
     def put(name, width, x, y):
-        layer = Image.open(PUBLIC / f"landing/{name}.webp").convert("RGBA")
+        layer = Image.open(Path(sys.argv[1]) / f"{name}.webp").convert("RGBA")
         layer = layer.resize((width, round(layer.height * width / layer.width)), Image.LANCZOS)
         whole = Image.new("RGBA", (W, H))
         whole.paste(layer, (x, y))

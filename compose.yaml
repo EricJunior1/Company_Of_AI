@@ -1,6 +1,7 @@
 # The whole app with one command, from the repo root:  docker compose up
 # Starts Postgres, applies db/*.sql, then builds and runs the web app on http://localhost:3000.
 # No .env is needed. If there is one, the keys named below are read from it.
+# On a server, day and night: README.md, "Run it on a server" (adds compose.server.yaml).
 # Ports taken? Set WEB_PORT (for example in .env).
 name: ai-company
 
@@ -38,8 +39,6 @@ services:
       AUTH_DATABASE_URL: postgresql://auth_user:localauth@db:5432/ai_company
       SARVAM_API_KEY: ${SARVAM_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-} # writes company-info.md
-      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
-      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
     # No secret given: make one on first start and keep it in a volume, so logins survive restarts.
     command:
       - sh

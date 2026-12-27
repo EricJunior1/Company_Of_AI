@@ -1,13 +1,12 @@
-/** One id for every auth toast, so "Creating your account…" turns into "You're signed up". */
+/** One id for every auth toast, so "Opening your office…" turns into "Welcome back!". */
 export const AUTH_TOAST = "auth";
 
 /** Where people land once they are in. */
 export const HOME = "/home";
 
 const WELCOME = {
-  signup: "You're signed up. Welcome to Aikya!",
-  login: "You're logged in. Welcome back!",
-  guest: "You're in as a guest. Sign up any time to keep your work.",
+  setup: "Your office is ready. Welcome to Aikya!",
+  login: "Welcome back!",
   session: "Session found. Taking you to your office…",
 };
 
@@ -19,18 +18,17 @@ export const welcomeMessage = (from: unknown) =>
 
 export const callbackUrl = (from: From) => `/auth/callback?from=${from}`;
 
-// Codes come from Better Auth. Its Google errors are lower case, the rest upper case.
+// The codes come from plugin.ts
 const ERRORS: Record<string, string> = {
-  USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL:
-    "That email already has an account. Log in instead.",
-  INVALID_EMAIL_OR_PASSWORD: "Wrong email or password. Try again.",
-  PASSWORD_TOO_SHORT: "Use at least 8 characters for your password.",
-  PROVIDER_NOT_FOUND: "Google login isn't set up on this server yet.",
-  ANONYMOUS_USERS_CANNOT_SIGN_IN_AGAIN_ANONYMOUSLY:
-    "You're already in as a guest. Sign up to keep your work.",
-  ACCOUNT_NOT_LINKED:
-    "That email already has a password. Log in with it instead of Google.",
-  ACCESS_DENIED: "Google login was cancelled.",
+  WRONG_PASSWORD: "Wrong password. Try again.",
+  WRONG_CODE:
+    "That setup code doesn't work. Use the newest link in the server's logs.",
+  PASSWORD_TOO_SHORT: "Use at least 10 characters for your password.",
+  TOO_MANY_TRIES: "Too many tries. Wait a little, then try again.",
+  ALREADY_SET_UP: "This office already has an owner. Reload to log in.",
+  NOT_SET_UP: "This office isn't set up yet. Reload the page.",
+  WRONG_ADDRESS:
+    "This isn't the address in BETTER_AUTH_URL. Open that one, or change the setting.",
   NO_SESSION: "Your login didn't finish. Try again.",
   OFFLINE: "Can't reach the server. Check your connection and try again.",
 };

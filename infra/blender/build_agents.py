@@ -3,7 +3,7 @@
 Run: blender -b -P infra/blender/build_agents.py -- <folder for the pictures> [glb|faces|portraits|lineup|soon|iso|<agent> ...]
 `faces` writes the small pictures for the toolbar: client/public/agents/<name>.webp, see-through background.
 With names behind it (`faces maya dev`) it only writes those.
-`portraits` writes the big plush pictures for the landing page (agent_portraits.py). Names work here too.
+`portraits` writes big plush pictures to <folder> (agent_portraits.py). Names work here too.
 `glb` writes client/public/models/agents.glb, and agents_soon.glb for the ones who do not work in the office yet
 (the app does not load that file). They have no arms: the browser draws those, so that a hand can go anywhere
 (client/src/modules/office/arm.ts).
@@ -568,8 +568,7 @@ def main():
         faces(named or list(EVERYONE))
         return
     if "portraits" in want:
-        draft = "draft" in want
-        portraits(named or list(EVERYONE), out if draft else REPO / "client/public/landing/team", show_only, render, draft)
+        portraits(named or list(EVERYONE), out, show_only, render, "draft" in want)
         return
     for picture, names in (("lineup", AGENTS), ("soon", SOON)):
         if picture in want:

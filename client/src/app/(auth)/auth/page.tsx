@@ -2,22 +2,21 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import Image from "next/image";
 import { redirect } from "next/navigation";
-import AuthForm from "@/modules/auth/AuthForm";
+import AuthForm, { type Door } from "@/modules/auth/AuthForm";
 import { callbackUrl } from "@/modules/auth/flow";
+import { getOwner, isLocal } from "@/modules/auth/owner";
 import { auth } from "@/modules/auth/server";
 import sunset from "@/modules/auth/sunset.webp";
 
 export const metadata: Metadata = {
-  title: "Sign up or log in",
+  title: "Open your office",
+  referrer: "no-referrer", // the setup code can be in the address
 };
 
 export default async function AuthPage({ searchParams }: PageProps<"/auth">) {
-  const { error, upgrade } = await searchParams;
+  const { error, code } = await searchParams;
   const session = await auth.api.getSession({ headers: await headers() });
-
-  // Already logged in: skip the form. Only a guest who came to sign up (/auth?upgrade=1) still needs it.
-  const guestSigningUp = session?.user.isAnonymous && (upgrade || error);
-  if (session && !guestSigningUp) redirect(callbackUrl("session"));
+  if (session) redirect(callbackUrl("session"));
 
   return (
     <main className="relative isolate flex min-h-dvh flex-col bg-[#17131f] font-sans text-white scheme-dark lg:items-center lg:justify-center lg:py-6">
@@ -39,9 +38,19 @@ export default async function AuthPage({ searchParams }: PageProps<"/auth">) {
 
       <div className="-mt-8 flex flex-1 flex-col overflow-hidden rounded-t-[32px] lg:mt-0 lg:min-h-[85dvh] lg:w-[86vw] xl:w-[73vw] lg:flex-none lg:flex-row lg:rounded-[40px] lg:ring-1 lg:ring-white/30">
         <section className="flex flex-1 flex-col bg-[#17131f] px-6 pt-8 pb-10 sm:px-10 lg:flex-none lg:basis-[45%] lg:bg-[#17131f]/92 lg:px-[clamp(2rem,5.5vw,7rem)] lg:pt-[clamp(1.75rem,5.5dvh,3.5rem)] lg:pb-[clamp(1.5rem,4.5dvh,3rem)] lg:backdrop-blur-xl">
-          <AuthForm error={error?.toString()} />
+          <AuthForm
+            door={await findDoor(code?.toString())}
+            error={error?.toString()}
+          />
         </section>
       </div>
     </main>
   );
+}
+
+async function findDoor(code = ""): Promise<Door> {
+  const owner = await getOwner();
+  if (owner?.password) return { mode: "login", name: owner.name };
+  if (owner && isLocal()) return { mode: "open", name: owner.name };
+  return { mode: "setup", onServer: !isLocal(), code };
 }

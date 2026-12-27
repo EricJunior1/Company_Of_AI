@@ -1,7 +1,7 @@
-"""The big plush pictures of the agents on the landing page: client/public/landing/team/<name>.webp.
+"""Big plush pictures of the agents: <folder>/<name>.webp.
 
 Run: blender -b -P infra/blender/build_agents.py -- <folder> portraits [draft] [<agent> ...]
-`draft` is a quick look: small pictures with little light sampling, written to <folder>.
+`draft` is a quick look: small pictures with little light sampling.
 The bodies are the same as in the office. Only here they get short, soft fur, which is far too heavy for the browser.
 """
 import math

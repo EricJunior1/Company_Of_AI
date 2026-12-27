@@ -1,48 +1,24 @@
 import { betterAuth } from "better-auth";
-import { anonymous, jwt } from "better-auth/plugins";
-import { Pool } from "pg";
+import { jwt } from "better-auth/plugins";
+import { pool } from "./owner";
+import { ownerLogin } from "./plugin";
 
-// Tables live in the `auth` schema (db/0003_auth.sql). This role can reach nothing else.
-const pool = new Pool({
-  connectionString: process.env.AUTH_DATABASE_URL,
-  options: "-c search_path=auth",
-});
-
-const { GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET } = process.env;
+const DAY = 60 * 60 * 24;
 
 export const auth = betterAuth({
   database: pool,
   advanced: { database: { generateId: "uuid" } },
-  emailAndPassword: { enabled: true },
-  account: { encryptOAuthTokens: true },
-  socialProviders:
-    GOOGLE_CLIENT_ID && GOOGLE_CLIENT_SECRET
-      ? {
-          google: {
-            clientId: GOOGLE_CLIENT_ID,
-            clientSecret: GOOGLE_CLIENT_SECRET,
-            prompt: "select_account",
-          },
-        }
-      : {},
+  session: { expiresIn: 30 * DAY, updateAge: DAY },
   user: {
-    // Both are filled in by the database when the account is created, never by the browser.
+    // All filled in by the database when the owner is created, never by the browser.
     additionalFields: {
       tenantId: { type: "string", required: false, input: false },
       memberId: { type: "string", required: false, input: false },
+      isAnonymous: { type: "boolean", required: false, input: false },
     },
   },
   plugins: [
-    anonymous({
-      generateName: () => "Guest",
-      // A guest who signs up keeps the workspace they were already using.
-      onLinkAccount: async ({ anonymousUser, newUser }) => {
-        await pool.query("SELECT auth.keep_guest_workspace($1, $2)", [
-          anonymousUser.user.id,
-          newUser.user.id,
-        ]);
-      },
-    }),
+    ownerLogin(),
     // The short-lived token the Rust gateway checks. Contract: shared/auth-token.schema.json
     jwt({
       jwt: {

@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src=".github/images/hero.jpg" width="900" alt="The Aikya landing page: clay AI agents on a flowery hill under the words Run a company of AI agents">
+<img src=".github/images/hero.jpg" width="900" alt="Clay AI agents on a flowery hill under the words Run a company of AI agents">
 
 # Aikya
 
@@ -31,15 +31,32 @@ cd Company_Of_AI
 docker compose up
 ```
 
-Open <http://localhost:3000/auth> and choose **Continue as Guest**. The first run downloads and builds, so it takes a few minutes. Stop it with `Ctrl+C`; your data is kept.
+Open <http://localhost:3000/auth> and enter your name. You are the owner of this office; a password is optional on your own computer. The first run downloads and builds, so it takes a few minutes. Stop it with `Ctrl+C`; your data is kept.
 
 <details>
 <summary>Optional keys, another port, and safety</summary>
 
-- A guest login is one browser session. Sign up to keep your company if you clear cookies.
-- Voice previews need `SARVAM_API_KEY` in a `.env` file next to `compose.yaml`. Google login needs `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`. See [.env.example](.env.example).
+- Voice previews need `SARVAM_API_KEY` in a `.env` file next to `compose.yaml`. See [.env.example](.env.example).
 - Port 3000 taken? Set `WEB_PORT`, for example `WEB_PORT=3010 docker compose up` (PowerShell: `$env:WEB_PORT=3010; docker compose up`).
-- This setup is for your own machine: the database passwords are public and the ports are bound to `localhost`. Do not expose it to the internet as it is.
+- This setup is for your own machine: the database passwords are public and the ports are bound to `localhost`. Do not expose it to the internet as it is; use the server setup below.
+- Forgot your password? `docker compose exec web node scripts/reset-password.mjs`
+
+</details>
+
+<details>
+<summary>Run it on a server, day and night</summary>
+
+You need a Linux server with Docker, ports 80 and 443 open, and a domain name that points to it. In the cloned folder, with your own domain:
+
+```bash
+echo "AIKYA_DOMAIN=office.example.com" >> .env
+echo "COMPOSE_FILE=compose.yaml:compose.server.yaml" >> .env
+for name in DB_PASSWORD APP_DB_PASSWORD AUTH_DB_PASSWORD; do echo "$name=$(openssl rand -hex 32)" >> .env; done
+docker compose up -d --build
+docker compose logs web
+```
+
+The logs show a link to set up your office. It works once: choose a name and a password there. HTTPS is set up for you, and everything starts again after a reboot. Do this before the first start: a database made without these passwords keeps the public ones.
 
 </details>
 
@@ -67,7 +84,7 @@ Pick one, say so in an issue, and follow [CONTRIBUTING.md](CONTRIBUTING.md). Que
 
 | Works today | Not built yet |
 |---|---|
-| Sign up, log in or continue as a guest | Agents doing work (the runtime is still experiments) |
+| Set up your office and log in as its owner | Agents doing work (the runtime is still experiments) |
 | The 3D office and meeting room | The plan board being written by agents (it shows a sample) |
 | Change furniture and background, saved per company | Connected apps (Composio) |
 | Edit an agent's name, voice, model and instructions | Voice briefing and the spoken standup |
