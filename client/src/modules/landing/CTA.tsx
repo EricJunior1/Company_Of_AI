@@ -38,23 +38,25 @@ export default function CTA() {
         </div>
 
         <div className={styles.panel}>
-          <div className={styles.art}>
-            <Image
-              src="/landing/founder-cloud.webp"
-              alt="A solo founder reclines on a cloud and works on a laptop."
-              fill
-              sizes="(max-width: 620px) 100vw, (max-width: 1160px) 70vw, 810px"
-            />
-          </div>
+          <Image
+            className={styles.art}
+            src="/landing/hill-team.webp"
+            alt="A painting of a founder and seven furry AI agents, seen from behind, sitting on a hill and looking at the sky."
+            fill
+            unoptimized
+          />
           <Image
             className={styles.logo}
-            src="/brand/aikya-logo-dark.svg"
+            src="/brand/aikya-logo-white.svg"
             width={118}
             height={30}
             alt="Aikya"
           />
 
-          <ul className={styles.workflows} aria-label="Example synced workflows">
+          <ul
+            className={styles.workflows}
+            aria-label="Example synced workflows"
+          >
             <li>
               <span className={styles.workflowLabel}>
                 <ReceiptText size={15} aria-hidden="true" />

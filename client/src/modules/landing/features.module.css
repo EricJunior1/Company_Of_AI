@@ -1,0 +1,205 @@
+.section {
+  padding: clamp(48px, 9svh, 110px) clamp(18px, 4vw, 72px)
+    clamp(24px, 5svh, 60px);
+  background: #fff;
+  color: #142f43;
+  font-family: var(--font-landing), sans-serif;
+}
+
+.section h2 {
+  /* the same as the title in hero.module.css */
+  font-size: clamp(44px, min(7.2vw, 12.4svh), 124px);
+  font-weight: 600;
+  line-height: 0.98;
+  letter-spacing: -0.045em;
+  text-wrap: balance;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(290px, 31%) minmax(0, 1fr);
+  gap: clamp(32px, 5vw, 96px);
+  margin-top: clamp(28px, 6svh, 64px);
+}
+
+/* ---------- left: stays in place ---------- */
+.points {
+  position: sticky;
+  top: 12svh;
+  align-self: start;
+}
+.points li {
+  position: relative;
+  padding-left: 20px;
+}
+.points li::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: #d4d4d4;
+  transition: background-color 300ms;
+}
+.points li[data-active="true"]::before {
+  background: #f5663f;
+}
+.points a {
+  display: flex;
+  gap: 0.6em;
+  padding-block: clamp(9px, 1.5svh, 15px);
+  color: #5d7080;
+  font-size: clamp(18px, 1.55vw, 27px);
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.025em;
+  text-wrap: balance;
+  transition: color 300ms;
+}
+.points a > span {
+  min-width: 0.65em;
+  font-variant-numeric: tabular-nums;
+}
+.points a:hover,
+.points li[data-active="true"] a {
+  color: #142f43;
+}
+.points a:focus-visible {
+  border-radius: 6px;
+  outline: 3px solid #123a66;
+}
+.more {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition:
+    grid-template-rows 500ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 300ms;
+}
+.points li[data-active="true"] .more {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.more p {
+  overflow: hidden;
+  max-width: 30em;
+  color: #385266;
+  font-size: clamp(15px, 1.15vw, 19px);
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+.more p::after {
+  content: "";
+  display: block;
+  height: clamp(10px, 2svh, 20px);
+}
+
+/* ---------- right: scrolls up ---------- */
+.scenes {
+  display: grid;
+  gap: clamp(28px, 9svh, 96px);
+}
+.above {
+  display: none;
+}
+/* Each picture is the sky at another hour: the working day of the team, from morning to night. */
+.stage {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  container-type: size;
+  height: clamp(510px, 76svh, 800px);
+  border-radius: clamp(20px, 2.2vw, 36px);
+  background: linear-gradient(var(--sky));
+}
+.stage[data-sky="agents"] {
+  --sky: #1f6fc4, #6db2e8 45%, #d8ecf3;
+}
+.stage[data-sky="ask"] {
+  --sky: #0b6f7a, #4fb9b3 45%, #dcf5e8;
+}
+.stage[data-sky="custom"] {
+  --sky: #b2481a, #f2a14e 45%, #ffe9bf;
+}
+.stage[data-sky="meet"] {
+  --sky: #4d2a86, #d3628f 50%, #ffcfa8;
+}
+.stage[data-sky="learn"] {
+  --sky: #0a1748, #3d42a0 50%, #b39ce8;
+}
+.cloud {
+  position: absolute;
+  z-index: -2;
+  top: 1%;
+  right: -12%;
+  width: 62%;
+  max-width: none;
+  height: auto;
+  opacity: 0.8;
+}
+.stage[data-sky="custom"] .cloud,
+.stage[data-sky="meet"] .cloud {
+  right: auto;
+  left: -14%;
+  opacity: 0.6;
+}
+.stage[data-sky="learn"] .cloud {
+  opacity: 0.22;
+}
+
+/* Far things move less than near things while the picture scrolls by. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .cloud {
+      animation: far linear both;
+      animation-timeline: view(block);
+    }
+  }
+}
+@keyframes far {
+  from {
+    translate: 0 -70px;
+  }
+  to {
+    translate: 0 130px;
+  }
+}
+
+@media (max-width: 900px) {
+  .columns {
+    display: block;
+  }
+  .points {
+    display: none;
+  }
+  .scenes {
+    gap: 56px;
+  }
+  .above {
+    display: block;
+    margin-bottom: 20px;
+  }
+  .above h3 {
+    font-size: 27px;
+    font-weight: 600;
+    line-height: 1.08;
+    letter-spacing: -0.035em;
+    text-wrap: balance;
+  }
+  .above p {
+    max-width: 36em;
+    margin-top: 10px;
+    color: #385266;
+    font-size: 16px;
+    line-height: 1.5;
+  }
+  .stage {
+    height: 640px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .points li::before,
+  .points a,
+  .more {
+    transition: none;
+  }
+}

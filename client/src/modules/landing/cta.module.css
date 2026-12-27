@@ -9,7 +9,8 @@
 }
 
 .layout {
-  width: min(100%, 1040px);
+  /* no wider than what lets the title and the whole picture fit on the screen */
+  width: min(100%, 1240px, max(900px, 140svh));
 }
 
 .intro {
@@ -52,29 +53,15 @@
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  height: clamp(320px, 31vw, 416px);
+  aspect-ratio: 20 / 9;
   border-radius: clamp(18px, 2.15vw, 30px);
-  background: linear-gradient(152deg, #b7d4f9, #b7d5fa 52%, #e4edfc);
+  background: #2f80c4;
 }
 
 .art {
-  position: absolute;
-  bottom: -17%;
-  left: 0;
-  width: 78%;
-  aspect-ratio: 3 / 2;
-  mask-image:
-    linear-gradient(to right, #000 84%, transparent),
-    linear-gradient(to bottom, transparent, #000 12%);
-  mask-composite: intersect;
-}
-
-.art img {
+  z-index: -1;
   object-fit: cover;
-  /* Fade the upper-right office out of the supplied photo, keeping the founder. */
-  mask-image:
-    linear-gradient(to right, #000 57%, transparent 65%),
-    linear-gradient(to bottom, transparent 40%, #000 55%);
+  object-position: 52% 100%;
 }
 
 .logo {
@@ -173,7 +160,7 @@
 
 .action {
   position: absolute;
-  bottom: clamp(18px, 3vw, 36px);
+  bottom: clamp(14px, 2vw, 30px);
   left: 50%;
   display: inline-flex;
   min-height: 48px;
@@ -221,13 +208,7 @@
   }
 
   .panel {
-    height: clamp(300px, 67vw, 365px);
-  }
-
-  .art {
-    bottom: -3%;
-    left: -4%;
-    width: min(110%, 530px);
+    aspect-ratio: 1.05;
   }
 
   .workflows {
