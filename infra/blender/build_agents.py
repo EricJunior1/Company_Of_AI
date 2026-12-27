@@ -1,8 +1,9 @@
 """Builds the agents as clay characters and renders them for review.
 
-Run: blender -b -P infra/blender/build_agents.py -- <folder for the pictures> [glb|faces|lineup|soon|iso|<agent> ...]
+Run: blender -b -P infra/blender/build_agents.py -- <folder for the pictures> [glb|faces|portraits|lineup|soon|iso|<agent> ...]
 `faces` writes the small pictures for the toolbar: client/public/agents/<name>.webp, see-through background.
 With names behind it (`faces maya dev`) it only writes those.
+`portraits` writes the big plush pictures for the landing page (agent_portraits.py). Names work here too.
 `glb` writes client/public/models/agents.glb, and agents_soon.glb for the ones who do not work in the office yet
 (the app does not load that file). They have no arms: the browser draws those, so that a hand can go anywhere
 (client/src/modules/office/arm.ts).
@@ -21,6 +22,9 @@ import bmesh
 import bpy
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from agent_portraits import portraits  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[2]
 BODY_TRIS = 3000  # a whole character must stay under 8k (docs/SPECS.md §7)
@@ -453,7 +457,7 @@ def light_and_floor():
         ob.rotation_euler = (Vector((0, 0, 0.8)) - Vector(pos)).to_track_quat("-Z", "Y").to_euler()
 
 
-def render(path, eye, look, width, size):
+def render(path, eye, look, width, size, samples=20):
     s = bpy.context.scene
     cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam"))
     bpy.context.collection.objects.link(cam)
@@ -462,7 +466,7 @@ def render(path, eye, look, width, size):
     cam.rotation_euler = (Vector(look) - Vector(eye)).to_track_quat("-Z", "Y").to_euler()
     s.camera = cam
     s.render.engine = "CYCLES"
-    s.cycles.samples, s.cycles.use_denoising = 20, True
+    s.cycles.samples, s.cycles.use_denoising = samples, True
     prefs = bpy.context.preferences.addons["cycles"].preferences
     for kind in ("OPTIX", "CUDA", "HIP", "ONEAPI"):
         try:
@@ -552,7 +556,8 @@ def main():
             tris += sum(len(p.vertices) - 2 for p in ob.data.polygons)
         root.location.x = x
         print(f"AGENT {name}: {tris} triangles", flush=True)
-    bpy.ops.wm.save_as_mainfile(filepath=str(REPO / "infra/blender/agents.blend"), compress=True)
+    if "portraits" not in want:
+        bpy.ops.wm.save_as_mainfile(filepath=str(REPO / "infra/blender/agents.blend"), compress=True)
     if "glb" in want:
         export(AGENTS, "agents.glb")
         export(SOON, "agents_soon.glb")
@@ -561,6 +566,10 @@ def main():
     named = [who for who in EVERYONE if who in want]
     if "faces" in want:
         faces(named or list(EVERYONE))
+        return
+    if "portraits" in want:
+        draft = "draft" in want
+        portraits(named or list(EVERYONE), out if draft else REPO / "client/public/landing/team", show_only, render, draft)
         return
     for picture, names in (("lineup", AGENTS), ("soon", SOON)):
         if picture in want:
