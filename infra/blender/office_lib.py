@@ -543,14 +543,23 @@ def denoise(img: bpy.types.Image) -> np.ndarray:
 
 
 # ---------------------------------------------------------------- finish: join, light, bake, export
-def finish(out: Path, sheets: dict[str, list[str]], cx: float = 0.0, blend_name: str = "room") -> None:
-    """sheets: texture sheet name -> object names baked into it ("*rest" = every other object)."""
+def finish(out: Path, sheets: dict[str, list[str]], cx: float = 0.0, blend_name: str = "room",
+           open_for: dict[str, list[str]] | None = None) -> None:
+    """sheets: texture sheet name -> object names baked into it ("*rest" = every other object).
+    open_for: texture sheet name -> doors that are left out while it is baked, so light comes through."""
     tris = join_parts()
     log("lighting")
     setup_lighting(cx)
     taken = {n for names in sheets.values() for n in names if n != "*rest"}
     sheets = {s: ([n for n in FINAL if n not in taken] if names == ["*rest"] else names) for s, names in sheets.items()}
-    baked = {s: bake_sheet(s, n) for s, n in sheets.items()}
+    baked = {}
+    for s, n in sheets.items():
+        doors = [FINAL[d] for d in (open_for or {}).get(s, [])]
+        for d in doors:
+            d.hide_render = True
+        baked[s] = bake_sheet(s, n)
+        for d in doors:
+            d.hide_render = False
     log("export")
     for sheet, names in sheets.items():
         m = bpy.data.materials.new(f"baked_{sheet}")

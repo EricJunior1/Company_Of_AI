@@ -4,7 +4,14 @@
 // a gesture draws frames only until it is over.
 import { useGLTF } from "@react-three/drei";
 import { useFrame, useThree } from "@react-three/fiber";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type RefObject,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   CanvasTexture,
   type Group,
@@ -15,6 +22,7 @@ import {
 import type { AgentLook, Moment } from "./agents";
 import { type ArmPose, armGeometry, bendArm, type Point } from "./arm";
 import { Label } from "./Label";
+import type { Pose } from "./meeting";
 
 const URL = "/models/agents.glb";
 const MOVE = 0.32; // seconds to get into a gesture, and out of it
@@ -40,12 +48,17 @@ export function Agent({
   look,
   onGreet,
   called,
+  size = SIZE,
+  pose,
 }: {
   look: AgentLook;
   /** called on a click; return false to ignore it */
   onGreet: () => boolean;
   /** goes up each time the agent is called from the bar; 0 = not called */
   called: number;
+  size?: number;
+  /** where they are right now, for someone who walks; null hides them. Without it they stand at their place */
+  pose?: () => Pose | null;
 }) {
   const { nodes, materials } = useGLTF(URL);
   const invalidate = useThree((s) => s.invalidate);
@@ -55,6 +68,8 @@ export function Agent({
   const body = useRef<Group>(null);
   const thumb = useRef<Mesh>(null);
   const eyes = useRef<(Mesh | null)[]>([]);
+  const feet = useRef<(Mesh | null)[]>([]);
+  const shadow = useRef<Mesh>(null);
   const arms = useMemo(() => [armGeometry(), armGeometry()], []);
 
   const turns = useRef(0); // which gesture comes next
@@ -115,9 +130,22 @@ export function Agent({
     if (!root.current || !body.current) return;
     const now = performance.now();
 
-    // always face the person watching
-    const eye = camera.getWorldDirection(direction);
-    root.current.rotation.y = Math.atan2(-eye.x, -eye.z) * 0.85;
+    if (pose) {
+      const p = pose();
+      root.current.visible = p !== null;
+      if (!p) return;
+      root.current.position.set(p.x, p.y, p.z);
+      root.current.rotation.set(0, p.turn, p.sway);
+      p.feet.forEach(({ ahead, up }, i) => {
+        feet.current[i]?.position.set(0, up, ahead);
+      });
+      // the shadow stays on the floor
+      shadow.current?.position.setY(0.02 - p.y / size);
+    } else {
+      // always face the person watching
+      const eye = camera.getWorldDirection(direction);
+      root.current.rotation.y = Math.atan2(-eye.x, -eye.z) * 0.85;
+    }
 
     let moment: Moment = {};
     let k = 0;
@@ -171,8 +199,11 @@ export function Agent({
   });
 
   return (
-    <group ref={root} position={look.place} scale={SIZE}>
-      <Shadow size={part("body").geometry.boundingBox?.max.x ?? 0.5} />
+    <group ref={root} position={look.place} scale={size} visible={!pose}>
+      <Shadow
+        mesh={shadow}
+        size={part("body").geometry.boundingBox?.max.x ?? 0.5}
+      />
       {/* biome-ignore lint/a11y/noStaticElementInteractions: three.js object, not a DOM element */}
       <group
         ref={body}
@@ -187,9 +218,20 @@ export function Agent({
           if (onGreet()) greet();
         }}
       >
-        {["body", "sign", "foot_l", "foot_r"].map((name) => (
+        {["body", "sign"].map((name) => (
           <mesh
             key={name}
+            geometry={part(name).geometry}
+            material={part(name).material}
+            position={part(name).position}
+          />
+        ))}
+        {["foot_l", "foot_r"].map((name, i) => (
+          <mesh
+            key={name}
+            ref={(mesh) => {
+              feet.current[i] = mesh;
+            }}
             geometry={part(name).geometry}
             material={part(name).material}
             position={part(name).position}
@@ -257,9 +299,16 @@ function softSpot() {
   return shadowTexture;
 }
 
-function Shadow({ size }: { size: number }) {
+function Shadow({
+  size,
+  mesh,
+}: {
+  size: number;
+  mesh: RefObject<Mesh | null>;
+}) {
   return (
     <mesh
+      ref={mesh}
       position={[0, 0.02, 0]}
       rotation={[-Math.PI / 2, 0, 0]}
       scale={[size * 2.7, size * 2.3, 1]}

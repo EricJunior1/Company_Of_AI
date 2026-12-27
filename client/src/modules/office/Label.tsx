@@ -6,6 +6,35 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { type RefObject, useEffect, useMemo, useRef } from "react";
 import { type Group, type Object3D, Vector3 } from "three";
 
+/** Keeps an HTML element on a 3D point: put the returned ref on a <group> at that point. */
+export function usePinned(
+  el: HTMLElement,
+  follow?: RefObject<Object3D | null>,
+) {
+  const anchor = useRef<Group>(null);
+  const gl = useThree((s) => s.gl);
+  const invalidate = useThree((s) => s.invalidate);
+  const v = useMemo(() => new Vector3(), []);
+
+  useEffect(() => {
+    el.style.display = "none"; // until the first frame knows where it goes
+    gl.domElement.parentElement?.appendChild(el);
+    invalidate();
+    return () => el.remove();
+  }, [gl, el, invalidate]);
+
+  // runs only when a frame is drawn (demand mode), so it costs nothing while still
+  useFrame(({ camera, size }) => {
+    if (!anchor.current) return;
+    el.style.display = follow?.current && !follow.current.visible ? "none" : "";
+    anchor.current.getWorldPosition(v).project(camera);
+    const x = (v.x * 0.5 + 0.5) * size.width;
+    const y = (-v.y * 0.5 + 0.5) * size.height;
+    el.style.transform = `translate(-50%, -50%) translate(${x}px, ${y}px)`;
+  });
+  return anchor;
+}
+
 export function Label({
   at,
   text,
@@ -20,10 +49,6 @@ export function Label({
   /** hide the label whenever this object is hidden (e.g. a board on a cut-away wall) */
   follow?: RefObject<Object3D | null>;
 }) {
-  const anchor = useRef<Group>(null);
-  const gl = useThree((s) => s.gl);
-  const v = useMemo(() => new Vector3(), []);
-
   const el = useMemo(() => {
     const d = document.createElement("div");
     // almost no background, so the office shows through; the white glow keeps the small text readable
@@ -32,30 +57,15 @@ export function Label({
     const dotEl = document.createElement("span");
     dotEl.className = "size-1.5 rounded-full";
     dotEl.style.background = dot;
-    d.style.display = "none"; // until the first frame knows where it goes
     d.append(dotEl, document.createTextNode(text));
     return d;
   }, [text, dot]);
 
-  useEffect(() => {
-    const parent = gl.domElement.parentElement;
-    parent?.appendChild(el);
-    return () => el.remove();
-  }, [gl, el]);
+  const anchor = usePinned(el, follow);
 
   useEffect(() => {
     el.style.scale = hot ? "1.1" : "1";
   }, [hot, el]);
-
-  // runs only when a frame is drawn (demand mode), so labels cost nothing while still
-  useFrame(({ camera, size }) => {
-    if (!anchor.current) return;
-    el.style.display = follow?.current && !follow.current.visible ? "none" : "";
-    anchor.current.getWorldPosition(v).project(camera);
-    const x = (v.x * 0.5 + 0.5) * size.width;
-    const y = (-v.y * 0.5 + 0.5) * size.height;
-    el.style.transform = `translate(-50%, -50%) translate(${x}px, ${y}px)`;
-  });
 
   return <group ref={anchor} position={at} />;
 }

@@ -17,12 +17,13 @@ import sys
 from pathlib import Path
 
 import bmesh
+import bpy
 
 sys.path.insert(0, str(Path(__file__).parent))
 from mathutils import Vector  # noqa: E402
 
 from office_lib import (  # noqa: E402
-    REPO, WALL_H, WALL_T, _obj, box, cyl, finish, flat, group, laptop, log, office_chair, plant,
+    COLL, GROUP, PARTS, REPO, ROOT, WALL_H, WALL_T, _obj, box, cyl, finish, flat, group, laptop, log, office_chair, plant,
 )
 
 # room: 8 m wide (x), 6.4 m deep (z)
@@ -57,6 +58,23 @@ def stadium(length: float, radius: float, height: float, pos, mat: str, segs: in
     return _obj(bm, mat, pos, (0, 0, 0), 1.0, bevel=0.012, segs=2)
 
 
+def quad(corners, mat: str):
+    """One flat face, seen only from the side where the corners run anticlockwise."""
+    bm = bmesh.new()
+    bm.faces.new([bm.verts.new(c) for c in corners])
+    return _obj(bm, mat, (0, 0, 0), (0, 0, 0), 1.0)
+
+
+def cut(name, size, pos):
+    """Cuts a box-shaped hole through everything in the group `name`."""
+    hole = box(size, pos)
+    PARTS[GROUP[-1]].remove(hole)
+    hole.hide_render = True
+    for ob in PARTS[name]:
+        md = ob.modifiers.new("hole", "BOOLEAN")
+        md.operation, md.solver, md.object = "DIFFERENCE", "EXACT", hole
+
+
 def wall(name, a, b):
     lx, lz = abs(b[0] - a[0]), abs(b[1] - a[1])
     with group(name=name):
@@ -73,6 +91,23 @@ with group(name="floor"):
     box((RW, 0.4, RD), (0, -0.2, 0), mat="floor", r=0.12, segs=3)
 
 wall("wall_back", (-HX - T, -HZ), (HX + T, -HZ))
+# the doorway: a real hole, with a short hall behind it. The hall is only as deep as the wall can hide from the
+# camera, and its faces can only be seen from the inside.
+DOOR_X, DOOR_W, DOOR_H = 2.9, 1.2, 2.4
+cut("wall_back", (DOOR_W, DOOR_H * 2, 1), (DOOR_X, 0, -HZ))
+HALL_Z, HALL_H = -3.9, 2.05
+with group(name="hall"):
+    x0, x1, z0 = DOOR_X - DOOR_W / 2, DOOR_X + DOOR_W / 2, -HZ - T
+    quad([(x0, 0.003, z0 + WALL_T), (x1, 0.003, z0 + WALL_T), (x1, 0.003, HALL_Z), (x0, 0.003, HALL_Z)], "floor")
+    quad([(x0, 0, HALL_Z), (x1, 0, HALL_Z), (x1, HALL_H, HALL_Z), (x0, HALL_H, HALL_Z)], "wall")
+    quad([(x0, 0, z0), (x0, 0, HALL_Z), (x0, HALL_H, HALL_Z), (x0, HALL_H, z0)], "wall")
+    quad([(x1, 0, HALL_Z), (x1, 0, z0), (x1, HALL_H, z0), (x1, HALL_H, HALL_Z)], "wall")
+lamp = bpy.data.lights.new("hall", "AREA")  # someone left the light on out there
+lamp.energy, lamp.size = 45, 0.7
+lamp_ob = bpy.data.objects.new("hall", lamp)  # points down
+lamp_ob.location = ROOT @ Vector((DOOR_X, 2.9, (HALL_Z - HZ - T) / 2))
+COLL.objects.link(lamp_ob)
+
 # side walls start at the back wall's inner face (the back wall owns the corners), so the cut-away
 # never exposes a face that was in shadow inside the other wall during the bake
 wall("wall_left", (-HX, -HZ + T), (-HX, HZ + T))
@@ -99,16 +134,19 @@ with group((LEFT_X, 1.75, 0.2), (0, math.pi / 2, 0), name="obj_agenda"):
             cyl(0.025, 0.025, 0.06, (x, y, 0.06), (math.pi / 2, 0, 0), mat="metal", segs=12)
     box((0.6, 0.04, 0.08), (0.6, -0.74, 0.07), mat="metal", r=0.01)  # marker ledge
 
-# glass door back to the office (right end of the back wall)
-with group((2.9, 0, BACK_Z), name="obj_door"):
-    box((1.2, 2.4, 0.08), (0, 1.2, 0.04), mat="frame", r=0.01)  # dark frame behind the glass
-    box((1.05, 2.28, 0.02), (0, 1.18, 0.09), mat="glass_board")
-    for x in (-0.56, 0.56):
-        box((0.05, 2.4, 0.09), (x, 1.2, 0.09), mat="frame")
-    box((1.17, 0.05, 0.09), (0, 2.38, 0.09), mat="frame")
-    box((0.04, 0.5, 0.04), (0.4, 1.1, 0.16), mat="frame", r=0.01)  # long handle
-    box((0.04, 0.04, 0.06), (0.4, 1.3, 0.12), mat="frame")
-    box((0.04, 0.04, 0.06), (0.4, 0.9, 0.12), mat="frame")
+# glass sliding door back to the office. The glass is a part of its own: the app slides it into the wall
+# (client/src/modules/office/MeetingDoor.tsx), so it never stands in anyone's way.
+with group((DOOR_X, 0, -HZ), name="obj_door"):
+    for x in (-0.575, 0.575):
+        box((0.05, DOOR_H, 0.36), (x, DOOR_H / 2, 0), mat="frame")
+    box((DOOR_W, 0.05, 0.36), (0, DOOR_H - 0.025, 0), mat="frame")
+with group((DOOR_X, 0, -HZ), name="obj_door_glass"):
+    box((1.06, 2.28, 0.03), (0, 1.18, 0), mat="glass_board")
+    for x in (-0.53, 0.53):
+        box((0.05, 2.34, 0.05), (x, 1.19, 0), mat="frame")
+    for y in (0.04, 2.33):
+        box((1.06, 0.05, 0.05), (0, y, 0), mat="frame")
+    box((0.04, 0.5, 0.04), (0.4, 1.1, 0.06), mat="frame", r=0.01)  # long handle
 
 # oval table for 8
 TABLE = (0.0, 0.0, 0.35)
@@ -120,20 +158,22 @@ with group(TABLE, name="obj_table"):
     plant((-0.15, 0.78, 0.0), 0.28)
     plant((0.18, 0.78, 0.05), 0.2)
     laptop((0.9, 0.79, 0.35), 0.3)
-    for x in (-1.15, 0.0, 1.15):
-        office_chair((x, 0, -1.2), 0.0)
-        office_chair((x, 0, 1.2), math.pi)
-    office_chair((-2.55, 0, 0), math.pi / 2)
-    office_chair((2.55, 0, 0), -math.pi / 2)
+    # the agents sit here: seats must match client/src/modules/office/meeting.ts
+    for x in (-1.3, 0.0, 1.3):
+        office_chair((x, 0, -1.35), 0.0)
+        office_chair((x, 0, 1.35), math.pi)
+    office_chair((-2.7, 0, 0), math.pi / 2)
+    office_chair((2.7, 0, 0), -math.pi / 2)
 
 # plants in the corners
 plant((-HX + 0.55, 0, -HZ + 0.55), 1.2)
-plant((1.45, 0, -HZ + 0.6), 1.0)  # between screen and door, not in front of the door
+plant((1.45, 0, -HZ + 0.45), 0.75)  # between screen and door, small enough to walk past
 plant((HX - 0.6, 0, HZ - 0.7), 1.0)
 
 finish(
     REPO / "client" / "public" / "models" / "meeting.glb",
-    {"shell": ["floor", "wall_back", "wall_left", "wall_right"], "props": ["*rest"]},
+    {"shell": ["floor", "wall_back", "wall_left", "wall_right", "hall"], "props": ["*rest"]},
     cx=0.0,
+    open_for={"shell": ["obj_door_glass"]},  # or the hall would be dark
     blend_name="meeting",
 )

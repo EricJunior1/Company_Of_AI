@@ -86,10 +86,6 @@ const INFO: Record<string, { title: string; body: string }> = {
     title: "Agenda",
     body: "Topics for this meeting. Later: written by the manager agent.",
   },
-  table: {
-    title: "Team table",
-    body: "Seats 8. Later: agents sit here during meetings and the standup.",
-  },
   manager: { title: "Manager room", body: "The manager agent's glass office." },
 };
 
@@ -261,7 +257,7 @@ export default function OfficeCanvas({
                 ))}
               </>
             ) : (
-              <MeetingModel onSelect={select} />
+              <MeetingModel onSelect={select} team={team} onGreet={greet} />
             )}
             <Shown onReady={onReady} />
           </Suspense>

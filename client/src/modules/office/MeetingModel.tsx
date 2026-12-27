@@ -5,10 +5,13 @@
 // coordinates as the Blender layout.
 import { useGLTF } from "@react-three/drei";
 import type { ThreeEvent } from "@react-three/fiber";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useMemo, useRef, useState } from "react";
 import type { Group } from "three";
+import type { AgentId, AgentLook } from "./agents";
 import { useBakedMeshes, useCutaway, useHoverTint } from "./baked";
 import { Label } from "./Label";
+import { MeetingButton } from "./MeetingButton";
+import { MeetingTeam } from "./MeetingTeam";
 import { canvasTexture, drawAgenda, drawSlide } from "./textures";
 
 const URL = "/models/meeting.glb";
@@ -44,15 +47,24 @@ const OBJECTS: Record<
       at: [2.9, 2.75, BACK_Z + 0.3],
     },
   },
-  obj_table: {
-    id: "table",
-    label: { text: "Team table", dot: "#3d6bff", at: [0, 1.7, 0.35] },
-  },
+  obj_door_glass: { id: "office" },
 };
 const LEFT_ONLY = ["wall_left", "obj_agenda"]; // the agenda board hangs on the left wall
 const RIGHT_ONLY = ["wall_right"];
 
-export function MeetingModel({ onSelect }: { onSelect: (id: string) => void }) {
+export function MeetingModel({
+  onSelect,
+  team,
+  onGreet,
+}: {
+  onSelect: (id: string) => void;
+  team: AgentLook[];
+  onGreet: (id: AgentId) => boolean;
+}) {
+  // the agents exist only during a meeting; going to the other room ends it
+  const [meeting, setMeeting] = useState<
+    "none" | "arriving" | "on" | "leaving"
+  >("none");
   const { scene } = useGLTF(URL);
   const meshes = useBakedMeshes(scene);
   const [hot, setHot] = useState<string | null>(null);
@@ -102,6 +114,25 @@ export function MeetingModel({ onSelect }: { onSelect: (id: string) => void }) {
               follow={o.id === "agenda" ? agendaRef : undefined}
             />
           ),
+      )}
+      {(meeting === "none" || meeting === "on") && (
+        <MeetingButton
+          text={meeting === "none" ? "Start meeting" : "Stop meeting"}
+          onClick={() =>
+            setMeeting(meeting === "none" ? "arriving" : "leaving")
+          }
+        />
+      )}
+      {meeting !== "none" && (
+        <Suspense fallback={null}>
+          <MeetingTeam
+            team={team}
+            leaving={meeting === "leaving"}
+            door={meshes.obj_door_glass}
+            onDone={() => setMeeting(meeting === "leaving" ? "none" : "on")}
+            onGreet={onGreet}
+          />
+        </Suspense>
       )}
       {/* slide on the projector screen */}
       <mesh position={[-0.9, 1.86, BACK_Z + 0.042]}>
