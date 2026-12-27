@@ -35,8 +35,8 @@ export const TEAM: Member[] = [
     role: "Researcher",
     slogan: "Finds and researches competitors, and whatever else you need.",
     gradient: "#24500f, #71a838 42%, #e2f3c0 88%",
-    peek: "22%",
-    face: "49%",
+    peek: "20%",
+    face: "45%",
   },
   {
     id: "sara",
@@ -44,8 +44,8 @@ export const TEAM: Member[] = [
     slogan:
       "Finds the people who have been waiting for what you\u2019re building.",
     gradient: "#8c2a06, #ee7434 42%, #ffdcc0 88%",
-    peek: "38%",
-    face: "48%",
+    peek: "22%",
+    face: "47%",
   },
   {
     id: "dev",
@@ -62,7 +62,7 @@ export const TEAM: Member[] = [
     slogan: "Hears the frustration behind the politely worded email.",
     gradient: "#87204d, #e8668f 42%, #ffdbe6 88%",
     peek: "32%",
-    face: "57%",
+    face: "50%",
   },
   {
     id: "simran",

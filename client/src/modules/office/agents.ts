@@ -122,18 +122,17 @@ export const AGENTS: AgentLook[] = [
       "You handle go-to-market. You build lead lists, keep the CRM current and draft outreach and follow-ups. Nothing is sent without approval.",
     color: "#f5866d",
     place: [0.2, 0, 4],
-    height: 1.15,
-    shoulder: [0.42, 0.58, 0.08],
+    height: 1.3,
+    shoulder: [0.41, 0.55, 0.08],
     arm: [0.06, 0.085, 0.095],
-    rest: { elbow: [0.42, 0.48, 0.27], hand: [0.28, 0.42, 0.385] },
+    rest: { elbow: [0.41, 0.45, 0.27], hand: [0.28, 0.38, 0.4] },
     gestures: [
       {
-        name: "listens to her headphones",
+        name: "dances",
         seconds: 2.8,
         at: (t) => ({
-          // her head is tilted, so one hand is higher
-          left: { elbow: [0.66, 0.62, 0.16], hand: [0.55, 0.83, 0.12] },
-          right: { elbow: [0.68, 0.5, 0.18], hand: [0.6, 0.69, 0.12] },
+          left: { elbow: [0.62, 0.58, 0.16], hand: [0.52, 0.79, 0.16] },
+          right: { elbow: [0.62, 0.58, 0.16], hand: [0.52, 0.79, 0.16] },
           lean: wave(t, 1) * 0.11,
           stretch: -hops(t, 2, 0.05),
           smile: 1,
@@ -162,10 +161,10 @@ export const AGENTS: AgentLook[] = [
       "You are the researcher. You find and check information on markets, companies, people and competitors, and write briefs with sources.",
     color: "#a9c584",
     place: [-2.7, 0, -1.2],
-    height: 1.17,
-    shoulder: [0.32, 0.5, 0.08],
+    height: 1.04,
+    shoulder: [0.34, 0.46, 0.08],
     arm: [0.05, 0.07, 0.08],
-    rest: { elbow: [0.33, 0.4, 0.21], hand: [0.23, 0.335, 0.31] },
+    rest: { elbow: [0.35, 0.36, 0.23], hand: [0.25, 0.3, 0.35] },
     gestures: [
       {
         name: "yes!!",

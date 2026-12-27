@@ -13,8 +13,8 @@ from mathutils.bvhtree import BVHTree
 SIZE = (960, 840)
 # (width of the picture in metres, height of its top edge, turn to the side in degrees, middle from left to right)
 FRAMES = {
-    "rox": (1.36, 1.38, 16, 0), "riya": (1.2, 1.51, 14, 0), "karan": (1.02, 1.22, -14, 0), "sara": (1.42, 1.22, 12, 0.09),
-    "dev": (1.36, 1.5, -14, 0), "maya": (1.4, 1.2, 13, 0), "simran": (1.34, 1.25, 15, 0.05),
+    "rox": (1.36, 1.38, 16, 0), "riya": (1.2, 1.51, 14, 0), "karan": (1.12, 1.13, -14, 0), "sara": (1.34, 1.36, 12, 0.08),
+    "dev": (1.36, 1.5, -14, 0), "maya": (1.44, 1.2, 13, 0), "simran": (1.34, 1.25, 15, 0.05),
 }
 EYES = 1.35  # a little bigger than in the office, because these are close-ups
 # fur that should not simply follow the skin: thick fur makes these three look too red or too brown
@@ -91,7 +91,7 @@ def portraits(names, folder, show_only, render, draft=False):
     scene.render.film_transparent = True
     scene.cycles_curves.shape = "RIBBONS"  # flat hairs: much faster, and nobody can tell at this size
     image = scene.render.image_settings
-    image.file_format, image.quality, image.color_mode = "WEBP", 88, "RGBA"
+    image.file_format, image.quality, image.color_mode = "WEBP", 80, "RGBA"
     bpy.data.objects["floor"].hide_render = True
     soft_light()
     size = (SIZE[0] // 3, SIZE[1] // 3) if draft else SIZE
@@ -104,7 +104,7 @@ def portraits(names, folder, show_only, render, draft=False):
             if "_eye_" in ob.name:
                 ob.scale = (EYES, EYES, EYES)
         bpy.context.view_layer.update()
-        skin = [ob for ob in root.children if ob.name.startswith((f"{who}_body", f"{who}_arm", f"{who}_foot"))]
+        skin = [ob for ob in root.children if ob.name.startswith((f"{who}_body", f"{who}_arm", f"{who}_foot", f"{who}_leaves"))]
         details = [ob for ob in root.children if ob not in skin]
         if who in FUR:  # the skin shows around the eyes, so it gets the same colour
             skin[0].data.materials[0] = fur_material(skin[0].data.materials[0])

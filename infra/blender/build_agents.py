@@ -24,20 +24,20 @@ from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from agent_portraits import portraits  # noqa: E402
+from agent_portraits import portraits
 
 REPO = Path(__file__).resolve().parents[2]
 BODY_TRIS = 3000  # a whole character must stay under 8k (docs/SPECS.md §7)
 
 COLORS = {
     "rox": "#3F58DB", "riya": "#C3ABF0", "sara": "#F5866D", "karan": "#A9C584",
-    "tie": "#F3B844", "blush": "#EE9CC4", "headphones": "#FBF6EC", "glasses": "#2A2A30", "eye": "#141217",
+    "tie": "#F3B844", "blush": "#EE9CC4", "eye": "#141217",
     "maya": "#E8929C", "dev": "#F6CF68", "simran": "#7FB9AC", "headset": "#3A3A40",
 }
 # Signs with more than one colour are painted per face, so each sign stays one mesh with one material.
 PAINT = {
     "blue": "#4C82E8", "red": "#E5604F", "yellow": "#F7C544", "green": "#4FAE6C",
-    "cream": "#F6EEDC", "grey": "#55555E",
+    "cream": "#F6EEDC", "sand": "#CDBB9C", "grey": "#55555E", "ink": "#2A2A30",
 }
 
 
@@ -293,68 +293,90 @@ def riya():
 
 
 def sara():
-    """GTM: a round ball, waving. Sign: headphones."""
-    mid, lean = Vector((0, 0, 0.59)), math.radians(9)  # she tilts her head
-
-    def tilt(x, z):
-        return x * math.cos(lean) - z * math.sin(lean), mid.z + x * math.sin(lean) + z * math.cos(lean)
-
-    feet("sara", 0.19, (0.135, 0.17, 0.064))
-    skin = Skin(clay("sara_body", "sara", [ball(mid, (0.49, 0.43, 0.505), 40)], BODY_TRIS))
-    arm("sara", -1, [(0.41, -0.1, 0.6, 0.06), (0.4, -0.27, 0.49, 0.085), (0.28, -0.385, 0.42, 0.095)])
-    arm("sara", 1, [(0.42, -0.04, 0.5, 0.06), (0.55, -0.1, 0.59, 0.075), (0.62, -0.13, 0.76, 0.088)])
-    skin.eyes("sara", tilt(-0.14, 0.2), tilt(0.14, 0.2), 0.034)
-    band = []
-    for k in range(13):
-        a = math.pi * k / 12
-        x, z = tilt(0.475 * math.cos(a), 0.2 + 0.332 * math.sin(a))
-        band.append((x, 0, z, 0.024))
-    new_object(tube(band, 10, 2), "sara_headphones", "headphones")
-    for s in (-1, 1):
-        x, z = tilt(s * 0.475, 0.19)
-        pad = new_object(ball((0, 0, 0), (0.06, 0.12, 0.13), 20), "sara_headphones", "headphones")
-        pad.location, pad.rotation_euler = (x, -0.01, z), (0, -lean, 0)
+    """GTM: a soft pear, waving. Sign: two leaves on top."""
+    feet("sara", 0.17, (0.135, 0.17, 0.064))
+    skin = Skin(clay("sara_body", "sara", [
+        lathe([(0.09, 0.2), (0.13, 0.33), (0.24, 0.445), (0.38, 0.475), (0.53, 0.435), (0.68, 0.355), (0.82, 0.285), (0.94, 0.215), (1.02, 0.12), (1.045, 0.03)], 0.86),
+    ], BODY_TRIS))
+    arm("sara", -1, [(0.41, -0.1, 0.55, 0.06), (0.4, -0.27, 0.45, 0.085), (0.28, -0.385, 0.38, 0.095)])
+    arm("sara", 1, [(0.4, -0.04, 0.5, 0.06), (0.54, -0.1, 0.59, 0.075), (0.61, -0.13, 0.76, 0.088)])
+    skin.eyes("sara", (-0.125, 0.75), (0.125, 0.75), 0.034)
+    clay("sara_leaves", "sara", [
+        tube([(s * x, 0, z, r) for x, z, r in ((0, 1.0, 0.045), (0.03, 1.07, 0.042), (0.09, 1.15, 0.08), (0.165, 1.21, 0.098), (0.255, 1.255, 0.05))], 16)
+        for s in (-1, 1)
+    ], 700, 0.011, 6)
 
 
 def karan():
-    """Researcher: a small egg with a sprout. Sign: round glasses."""
-    feet("karan", 0.14, (0.115, 0.145, 0.057))
+    """Researcher: a small soft triangle in a cap. Sign: round glasses."""
+    feet("karan", 0.18, (0.125, 0.15, 0.057))
     skin = Skin(clay("karan_body", "karan", [
-        lathe([(0.09, 0.12), (0.13, 0.2), (0.21, 0.3), (0.36, 0.385), (0.515, 0.385), (0.68, 0.335), (0.82, 0.25), (0.91, 0.14), (0.945, 0.03)], 0.84),
-        tube([(0, 0, 0.88, 0.075), (0, 0, 0.97, 0.034), (0.03, 0, 1.045, 0.036), (0.09, 0, 1.1, 0.066), (0.125, 0, 1.115, 0.07)], 16),
-    ], BODY_TRIS, 0.011, 10))
+        lathe([(0.09, 0.24), (0.12, 0.36), (0.19, 0.45), (0.28, 0.46), (0.4, 0.415), (0.54, 0.36), (0.68, 0.3), (0.8, 0.23), (0.88, 0.15), (0.92, 0.03)], 0.84),
+    ], BODY_TRIS - 800, 0.011, 10))
     for s in (-1, 1):
-        arm("karan", s, [(0.32, -0.08, 0.5, 0.05), (0.32, -0.21, 0.4, 0.07), (0.23, -0.31, 0.335, 0.08)])
-    skin.eyes("karan", (-0.12, 0.68), (0.12, 0.68), 0.03)
+        arm("karan", s, [(0.34, -0.08, 0.46, 0.05), (0.34, -0.23, 0.36, 0.07), (0.25, -0.34, 0.3, 0.08)])
+    skin.eyes("karan", (-0.12, 0.6), (0.12, 0.6), 0.03)
 
     def lens(x, z):  # the glasses bend around the head and lean back with it
-        return x, -0.325 + max(abs(x) - 0.02, 0) * 0.35 + (z - 0.68) * 0.4, z
+        return x, -0.33 + max(abs(x) - 0.02, 0) * 0.35 + (z - 0.6) * 0.4, z
 
     for s in (-1, 1):
-        ring = [(*lens(s * 0.122 + 0.094 * math.cos(a), 0.68 + 0.094 * math.sin(a)), 0.0125) for a in (math.tau * k / 24 for k in range(25))]
-        new_object(tube(ring, 8, 1), "karan_glasses", "glasses")
-        new_object(tube([(*lens(s * 0.216, 0.69), 0.01), (s * 0.31, -0.14, 0.69, 0.01), (s * 0.335, 0.0, 0.69, 0.01)], 8, 4), "karan_glasses", "glasses")
-    new_object(tube([(*lens(x, 0.69 + 0.008 * (x == 0)), 0.0105) for x in (-0.03, 0, 0.03)], 8, 3), "karan_glasses", "glasses")
+        ring = [(*lens(s * 0.122 + 0.094 * math.cos(a), 0.6 + 0.094 * math.sin(a)), 0.0125) for a in (math.tau * k / 24 for k in range(25))]
+        painted(tube(ring, 8, 1), "karan_glasses", "ink")
+        painted(tube([(*lens(s * 0.216, 0.61), 0.01), (s * 0.31, -0.14, 0.61, 0.01), (s * 0.34, 0.0, 0.61, 0.01)], 8, 4), "karan_glasses", "ink")
+    painted(tube([(*lens(x, 0.61 + 0.008 * (x == 0)), 0.0105) for x in (-0.03, 0, 0.03)], 8, 3), "karan_glasses", "ink")
+
+    dome, peak, band = cap(0.27, 0.25, 0.23, 24)
+    # worn a little crooked, with the peak towards his right
+    on_head = Matrix.Translation((0, -0.01, 0.8)) @ Matrix.Rotation(math.radians(-9), 4, "Y") @ Matrix.Rotation(math.radians(7), 4, "X") @ Matrix.Rotation(math.radians(-38), 4, "Z")
+    for bm in (dome, peak, band, ball((0, 0, 0.23), (0.024, 0.024, 0.014), 12)):
+        painted(bm, "karan_cap", "sand").data.transform(on_head)
 
 
 def maya():
-    """Customer success: a soft bean, one side higher. Sign: a headset with a microphone."""
-    feet("maya", 0.25, (0.15, 0.18, 0.066))
+    """Customer success: a soft cloud. Sign: a headset with a microphone."""
+    feet("maya", 0.24, (0.15, 0.18, 0.066))
     skin = Skin(clay("maya_body", "maya", [
-        ball((0, 0, 0.46), (0.57, 0.42, 0.375), 40),
-        ball((-0.2, 0, 0.555), (0.4, 0.385, 0.4), 40),
-        ball((0.2, 0, 0.69), (0.38, 0.375, 0.42), 40),
-    ], BODY_TRIS, 0.014, 40))
+        ball((0, 0, 0.37), (0.5, 0.38, 0.28), 40),
+        ball((0, 0, 0.74), (0.37, 0.36, 0.35), 40),
+        ball((-0.36, 0, 0.46), (0.255, 0.33, 0.265), 40),
+        ball((0.36, 0, 0.46), (0.255, 0.33, 0.265), 40),
+    ], BODY_TRIS, 0.014, 22))
     for s in (-1, 1):
-        arm("maya", s, [(0.47, -0.1, 0.53, 0.065), (0.45, -0.28, 0.45, 0.092), (0.32, -0.4, 0.385, 0.105)])
-    skin.eyes("maya", (-0.09, 0.72), (0.22, 0.81), 0.034)
-    ear = Vector((0.535, -0.1, 0.8))
+        arm("maya", s, [(0.45, -0.12, 0.5, 0.065), (0.43, -0.28, 0.43, 0.092), (0.31, -0.39, 0.37, 0.105)])
+    skin.eyes("maya", (-0.135, 0.72), (0.135, 0.72), 0.034)
+    ear = Vector((0.375, -0.06, 0.79))
     pad = new_object(ball((0, 0, 0), (0.05, 0.085, 0.095), 20), "maya_headset", "headset")
-    pad.location, pad.rotation_euler = ear, (0, math.radians(-14), math.radians(-14))
-    mic = skin.at(0.37, 0.645, 0.045)[0]
-    bend = skin.at(0.47, 0.67, 0.05)[0]
+    pad.location, pad.rotation_euler = ear, (0, math.radians(-6), math.radians(-14))
+    mic = skin.at(0.18, 0.555, 0.045)[0]
+    bend = skin.at(0.3, 0.62, 0.05)[0]
     new_object(tube([(*(ear + Vector((0, -0.06, -0.05))), 0.014), (*bend, 0.013), (*mic, 0.013)], 8, 6), "maya_headset", "headset")
     new_object(ball(mic, (0.04, 0.028, 0.028), 14), "maya_headset", "headset")
+
+
+def cap(wide, deep, high, segs=32):
+    """The shapes of a baseball cap: dome, a short, slightly drooping peak in front, and the band around the head."""
+    dome = bmesh.new()
+    rings = [[dome.verts.new((wide * math.cos(t) * math.cos(a), deep * math.cos(t) * math.sin(a), high * math.sin(t)))
+              for a in (math.tau * k / segs for k in range(segs))] for t in (math.radians(d) for d in (-20, 0, 20, 40, 60, 80))]
+    for a, b in pairwise(rings):
+        for k in range(segs):
+            dome.faces.new((a[k], a[(k + 1) % segs], b[(k + 1) % segs], b[k]))
+    dome.faces.new(rings[-1])
+    peak = bmesh.new()
+    rows = []
+    for k in range(17):
+        a = math.radians(200 + 140 * k / 16)
+        out = 0.03 + 0.15 * math.sin(math.pi * k / 16) ** 0.7
+        rows.append([peak.verts.new(((wide + out * f * 0.55) * math.cos(a), (deep + out * f) * math.sin(a), 0.012 - 0.3 * out * f * f)) for f in (0, 0.35, 0.7, 1)])
+    for a, b in pairwise(rows):
+        for k in range(3):
+            peak.faces.new((a[k], a[k + 1], b[k + 1], b[k]))
+    bmesh.ops.recalc_face_normals(peak, faces=peak.faces)
+    bmesh.ops.solidify(peak, geom=peak.faces[:], thickness=0.022)
+    bmesh.ops.recalc_face_normals(peak, faces=peak.faces)
+    band = tube([(wide * 1.005 * math.cos(a), deep * 1.005 * math.sin(a), 0, 0.017) for a in (math.tau * k / 36 for k in range(37))], 8, 1)
+    return dome, peak, band
 
 
 def dev():
@@ -368,34 +390,15 @@ def dev():
     def panel(p):  # eight panels, four colours
         return ("blue", "red", "yellow", "green")[int((math.atan2(p.y, p.x) % math.tau) / (math.tau / 8)) % 4]
 
-    wide, deep, high, segs = 0.36, 0.32, 0.26, 32
-    dome = bmesh.new()
-    rings = [[dome.verts.new((wide * math.cos(t) * math.cos(a), deep * math.cos(t) * math.sin(a), high * math.sin(t)))
-              for a in (math.tau * k / segs for k in range(segs))] for t in (math.radians(d) for d in (-20, 0, 20, 40, 60, 80))]
-    for a, b in pairwise(rings):
-        for k in range(segs):
-            dome.faces.new((a[k], a[(k + 1) % segs], b[(k + 1) % segs], b[k]))
-    dome.faces.new(rings[-1])
-    peak = bmesh.new()  # a short, slightly drooping peak in front
-    rows = []
-    for k in range(17):
-        a = math.radians(200 + 140 * k / 16)
-        out = 0.03 + 0.15 * math.sin(math.pi * k / 16) ** 0.7
-        rows.append([peak.verts.new(((wide + out * f * 0.55) * math.cos(a), (deep + out * f) * math.sin(a), 0.012 - 0.3 * out * f * f)) for f in (0, 0.35, 0.7, 1)])
-    for a, b in pairwise(rows):
-        for k in range(3):
-            peak.faces.new((a[k], a[k + 1], b[k + 1], b[k]))
-    bmesh.ops.recalc_face_normals(peak, faces=peak.faces)
-    bmesh.ops.solidify(peak, geom=peak.faces[:], thickness=0.022)
-    bmesh.ops.recalc_face_normals(peak, faces=peak.faces)
-    band = [(wide * 1.005 * math.cos(a), deep * 1.005 * math.sin(a), 0, 0.017) for a in (math.tau * k / 36 for k in range(37))]
+    high = 0.26
+    dome, peak, band = cap(0.36, 0.32, high)
     blades = []
     for side, color in ((1, "red"), (-1, "yellow")):
         blade = ball((0, 0, 0), (0.105, 0.042, 0.012), 16)
         bmesh.ops.rotate(blade, verts=blade.verts, matrix=Matrix.Rotation(side * math.radians(24), 3, "X"))
         bmesh.ops.translate(blade, verts=blade.verts, vec=(side * 0.105, 0, high + 0.085))
         blades.append((blade, color))
-    parts = [(dome, panel), (peak, "blue"), (tube(band, 8, 1), "blue"),
+    parts = [(dome, panel), (peak, "blue"), (band, "blue"),
              (tube([(0, 0, high - 0.02, 0.014), (0, 0, high + 0.085, 0.012)], 8, 2), "blue"),
              (ball((0, 0, high + 0.09), 0.027, 12), "green"), *blades]
     on_head = Matrix.Translation((0, -0.04, 1.075)) @ Matrix.Rotation(math.radians(2), 4, "Y") @ Matrix.Rotation(math.radians(4), 4, "X")
@@ -422,8 +425,8 @@ def simran():
 
 
 # name: (build it, x in the line-up picture, height)
-AGENTS = {"rox": (rox, -1.62, 1.28), "riya": (riya, -0.45, 1.44), "sara": (sara, 0.62, 1.16), "karan": (karan, 1.72, 1.18)}
-SOON = {"maya": (maya, -1.4, 1.11), "dev": (dev, 0, 1.38), "simran": (simran, 1.35, 1.16)}  # not in the office yet
+AGENTS = {"rox": (rox, -1.62, 1.28), "riya": (riya, -0.45, 1.44), "sara": (sara, 0.62, 1.32), "karan": (karan, 1.72, 1.05)}
+SOON = {"maya": (maya, -1.4, 1.09), "dev": (dev, 0, 1.38), "simran": (simran, 1.35, 1.16)}  # not in the office yet
 EVERYONE = AGENTS | SOON
 
 
@@ -487,8 +490,8 @@ def render(path, eye, look, width, size, samples=20):
 
 
 # what the toolbar pictures show: (height of the middle, width of the picture)
-FACES = {"rox": (0.85, 1.02), "riya": (0.98, 0.95), "sara": (0.69, 1.12), "karan": (0.79, 0.8),
-         "maya": (0.68, 1.22), "dev": (0.89, 1.26), "simran": (0.72, 1.12)}
+FACES = {"rox": (0.85, 1.02), "riya": (0.98, 0.95), "sara": (0.86, 1.08), "karan": (0.66, 0.96),
+         "maya": (0.63, 1.3), "dev": (0.89, 1.26), "simran": (0.72, 1.12)}
 
 
 def faces(names):
@@ -499,9 +502,6 @@ def faces(names):
     s.render.image_settings.file_format, s.render.image_settings.quality = "WEBP", 90
     s.render.image_settings.color_mode = "RGBA"
     bpy.data.objects["floor"].hide_render = True
-    # white headphones cannot be seen on the white buttons
-    nodes = material("headphones").node_tree.nodes
-    next(n for n in nodes if n.type == "BSDF_PRINCIPLED").inputs["Base Color"].default_value = linear("#A9AFBF")
     for who in names:
         z, width = FACES[who]
         bpy.data.objects[who].location.x = 0
