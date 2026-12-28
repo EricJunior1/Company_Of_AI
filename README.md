@@ -68,6 +68,11 @@ New here? Each of these is small, needs no paid API key, and says when it is don
 | Issue | You will touch | Skills |
 |---|---|---|
 | [Say when the voice key is missing](https://github.com/ronitrai27/Company_Of_AI/issues/4) | Agent settings | TypeScript, React |
+| [Add a "page not found" page](https://github.com/ronitrai27/Company_Of_AI/issues/30) | The web app | Basic React |
+| [Warn before unsaved text is lost](https://github.com/ronitrai27/Company_Of_AI/issues/31) | The Vault | Basic React |
+| [Add more cities to the time zone list](https://github.com/ronitrai27/Company_Of_AI/issues/32) | Settings | A little TypeScript |
+| [Remove unused starter pictures](https://github.com/ronitrai27/Company_Of_AI/issues/33) | The web app | Git only |
+| [Write a backup and restore guide](https://github.com/ronitrai27/Company_Of_AI/issues/34) | The README | A little Docker, clear writing |
 
 Want something bigger? These need some experience:
 
@@ -79,6 +84,11 @@ Want something bigger? These need some experience:
 | [Move through the toolbar with arrow keys](https://github.com/ronitrai27/Company_Of_AI/issues/6) | The 3D office | React, accessibility |
 | [Check Python code with Ruff](https://github.com/ronitrai27/Company_Of_AI/issues/7) | CI | Python, GitHub Actions |
 | [Shut down cleanly on SIGTERM](https://github.com/ronitrai27/Company_Of_AI/issues/8) | Gateway, sandbox controller | Rust |
+| [Show a clear message when 3D cannot start](https://github.com/ronitrai27/Company_Of_AI/issues/35) | The 3D office | React, a little Three.js |
+| [Change the plants in the meeting room](https://github.com/ronitrai27/Company_Of_AI/issues/36) | The meeting room | Blender, basic Python, React |
+| [Save and share your office design](https://github.com/ronitrai27/Company_Of_AI/issues/37) | The 3D office | React, TypeScript |
+| [Test the document reader](https://github.com/ronitrai27/Company_Of_AI/issues/38) | Company documents | TypeScript, testing |
+| [Test the main screens in a real browser](https://github.com/ronitrai27/Company_Of_AI/issues/39) | CI | Playwright, GitHub Actions |
 
 On hold until our own model support is ready: [local models such as Ollama](https://github.com/ronitrai27/Company_Of_AI/issues/15). Your ideas are welcome there already.
 
