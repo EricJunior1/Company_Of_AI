@@ -31,9 +31,12 @@ const focusRing =
 export default function AuthForm({
   door,
   error,
+  loggedOut,
 }: {
   door: Door;
   error?: string;
+  /** just logged out: wait for a click, also when there is no password */
+  loggedOut?: boolean;
 }) {
   const router = useRouter();
   const [busy, startTransition] = useTransition();
@@ -72,10 +75,10 @@ export default function AuthForm({
   // On your own computer without a password there is nothing to ask. The button stays for a second try.
   const opened = useRef(false);
   useEffect(() => {
-    if (door.mode !== "open" || error || opened.current) return;
+    if (door.mode !== "open" || error || loggedOut || opened.current) return;
     opened.current = true;
     open();
-  }, [door.mode, error, open]);
+  }, [door.mode, error, loggedOut, open]);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

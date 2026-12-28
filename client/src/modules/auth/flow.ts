@@ -4,6 +4,9 @@ export const AUTH_TOAST = "auth";
 /** Where people land once they are in. */
 export const HOME = "/home";
 
+/** Where logging out ends. `out` keeps an office without a password from opening again by itself. */
+export const LOGGED_OUT = "/auth?out=1";
+
 const WELCOME = {
   setup: "Your office is ready. Welcome to Aikya!",
   login: "Welcome back!",

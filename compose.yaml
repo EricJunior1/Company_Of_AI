@@ -39,6 +39,7 @@ services:
       AUTH_DATABASE_URL: postgresql://auth_user:localauth@db:5432/ai_company
       SARVAM_API_KEY: ${SARVAM_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-} # writes company-info.md
+      COMPOSIO_API_KEY: ${COMPOSIO_API_KEY:-} # connects apps like Gmail and Slack
     # No secret given: make one on first start and keep it in a volume, so logins survive restarts.
     command:
       - sh

@@ -1,4 +1,4 @@
-// The sidebar's own icons: small white solids seen from a corner. One soft grey outline, never dark,
+// The sidebar's own icons: small white solids seen from a corner. One dark grey outline,
 // and lighter lines for the edges inside it.
 import type { ReactNode } from "react";
 
@@ -19,10 +19,10 @@ function Solid({
       aria-hidden="true"
     >
       <path d={outline} fill="#fff" />
-      <g stroke="#cbd5e1" strokeWidth="0.9">
+      <g stroke="#94a3b8" strokeWidth="0.9">
         {children}
       </g>
-      <path d={outline} stroke="#8492a6" strokeWidth="1.2" />
+      <path d={outline} stroke="#475569" strokeWidth="1.2" />
     </svg>
   );
 }
@@ -37,6 +37,29 @@ export const HomeIcon = ({ className }: IconProps) => (
   </Solid>
 );
 
+/** A plug: a box with two pins. */
+export const ConnectionsIcon = ({ className }: IconProps) => (
+  <svg
+    viewBox="0 0 24 24"
+    className={className}
+    fill="#fff"
+    stroke="#475569"
+    strokeWidth="1.2"
+    strokeLinejoin="round"
+    strokeLinecap="round"
+    aria-hidden="true"
+  >
+    <path d="M3.5 11.7 12 7.2l8.5 4.5v6L12 22.2l-8.5-4.5z" />
+    <path
+      d="M3.5 11.7 12 16.2l8.5-4.5M12 16.2v6"
+      fill="none"
+      stroke="#94a3b8"
+      strokeWidth="0.9"
+    />
+    <path d="M7.1 11.6V4.4a1.4.8 0 0 1 2.8 0v7.2a1.4.8 0 0 1-2.8 0zM14.1 11.6V4.4a1.4.8 0 0 1 2.8 0v7.2a1.4.8 0 0 1-2.8 0z" />
+  </svg>
+);
+
 export const SettingsIcon = ({ className }: IconProps) => (
   <Solid className={className} outline="M2 8.5 7 3.5h10l5 5v7l-5 5H7l-5-5z">
     <path d="M2 8.5l5 5h10l5-5M7 13.5v7M17 13.5v7" />
@@ -45,7 +68,7 @@ export const SettingsIcon = ({ className }: IconProps) => (
       cy="8.5"
       rx="4"
       ry="2.1"
-      stroke="#8492a6"
+      stroke="#475569"
       strokeWidth="1.1"
     />
   </Solid>

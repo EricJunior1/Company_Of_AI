@@ -14,7 +14,7 @@ export const metadata: Metadata = {
 };
 
 export default async function AuthPage({ searchParams }: PageProps<"/auth">) {
-  const { error, code } = await searchParams;
+  const { error, code, out } = await searchParams;
   const session = await auth.api.getSession({ headers: await headers() });
   if (session) redirect(callbackUrl("session"));
 
@@ -41,6 +41,7 @@ export default async function AuthPage({ searchParams }: PageProps<"/auth">) {
           <AuthForm
             door={await findDoor(code?.toString())}
             error={error?.toString()}
+            loggedOut={Boolean(out)}
           />
         </section>
       </div>

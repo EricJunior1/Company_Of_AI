@@ -5,6 +5,13 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { AikyaLogo } from "@/modules/brand/AikyaMark";
+import { ConnectedLogos } from "@/modules/connections/ConnectedLogos";
+import { ConnectionsDialog } from "@/modules/connections/ConnectionsDialog";
+import {
+  useConnections,
+  useFreshConnections,
+} from "@/modules/connections/store";
+import { ConnectionsIcon } from "./icons";
 import { NAV, type NavItem, SETTINGS } from "./nav";
 import { useFullView } from "./store";
 import UserCard, { type ShellUser } from "./UserCard";
@@ -14,6 +21,9 @@ const COOKIE = "sidebar";
 
 const focusRing =
   "outline-none focus-visible:ring-2 focus-visible:ring-neutral-900";
+
+/** One line of the sidebar. */
+const row = `flex h-10 items-center gap-3 rounded-lg border px-[7px] text-sm font-medium whitespace-nowrap text-neutral-900 transition-colors ${focusRing}`;
 
 /** Wide or a narrow rail of icons. `rail:` (globals.css) styles the narrow one. */
 export default function Sidebar({
@@ -28,9 +38,13 @@ export default function Sidebar({
   const { full, setFull } = useFullView();
   const open = wide && !full; // full view closes the sidebar, and leaving it brings it back
 
-  const links = NAV.filter(({ label }) =>
-    label.toLowerCase().includes(search.trim().toLowerCase()),
-  );
+  const connecting = useConnections((s) => s.open);
+  const setConnecting = useConnections((s) => s.setOpen);
+  useFreshConnections();
+  const found = (label: string) =>
+    label.toLowerCase().includes(search.trim().toLowerCase());
+  const links = NAV.filter(({ label }) => found(label));
+  const connections = found("Connections");
 
   function toggle() {
     setFull(false);
@@ -93,8 +107,23 @@ export default function Sidebar({
                 <SideLink item={item} />
               </li>
             ))}
+            {connections && (
+              <li>
+                <button
+                  type="button"
+                  title="Connections"
+                  aria-haspopup="dialog"
+                  onClick={() => setConnecting(true)}
+                  className={`${row} w-full cursor-pointer border-transparent hover:bg-neutral-200/70`}
+                >
+                  <ConnectionsIcon className="size-6 shrink-0" />
+                  <span className="rail:sr-only">Connections</span>
+                  <ConnectedLogos />
+                </button>
+              </li>
+            )}
           </ul>
-          {links.length === 0 && (
+          {links.length === 0 && !connections && (
             <p className="px-[10px] text-sm text-neutral-600 rail:hidden">
               Nothing called "{search.trim()}"
             </p>
@@ -106,6 +135,7 @@ export default function Sidebar({
           <UserCard user={user} />
         </div>
       </aside>
+      {connecting && <ConnectionsDialog onClose={() => setConnecting(false)} />}
     </div>
   );
 }
@@ -118,7 +148,7 @@ function SideLink({ item: { href, label, icon: Icon } }: { item: NavItem }) {
       href={href}
       title={label}
       aria-current={active ? "page" : undefined}
-      className={`flex h-10 items-center gap-3 rounded-lg border px-[7px] text-sm font-medium whitespace-nowrap text-neutral-900 transition-colors ${focusRing} ${
+      className={`${row} ${
         active
           ? "border-neutral-300 bg-white"
           : "border-transparent hover:bg-neutral-200/70"
