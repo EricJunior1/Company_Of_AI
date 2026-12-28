@@ -32,11 +32,16 @@ export function AgentRow({
   // biome-ignore lint/correctness/useExhaustiveDependencies: more or fewer agents change what fits
   useEffect(measure, [agents.length]);
 
-  // Keeps the chosen agent in sight, also after the panel was closed
+  // Keeps the chosen agent in sight. Not scrollIntoView: that would also move the page behind the panel
   useEffect(() => {
-    row.current
-      ?.querySelector(`[data-agent="${chosen}"]`)
-      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    const el = row.current;
+    const face = el?.querySelector<HTMLElement>(`[data-agent="${chosen}"]`);
+    if (!el || !face) return;
+    const edge = 48; // room for an arrow
+    const start = face.offsetLeft - edge;
+    const end = face.offsetLeft + face.offsetWidth + edge - el.clientWidth;
+    if (el.scrollLeft > start) el.scrollTo({ left: start });
+    else if (el.scrollLeft < end) el.scrollTo({ left: end });
   }, [chosen]);
 
   const move = (direction: 1 | -1) =>
@@ -47,7 +52,7 @@ export function AgentRow({
       <div
         ref={row}
         onScroll={measure}
-        className="flex scroll-px-12 gap-0.5 overflow-x-auto overscroll-x-contain px-3 pt-0.5 pb-3 [scrollbar-width:none] motion-safe:scroll-smooth"
+        className="flex gap-0.5 overflow-x-auto overscroll-x-contain px-3 pt-0.5 pb-3 [scrollbar-width:none] motion-safe:scroll-smooth"
       >
         {agents.map((a) => (
           <button
