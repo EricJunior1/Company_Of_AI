@@ -9,6 +9,7 @@ export const BACKGROUNDS = [
   { id: "dunes", name: "Dunes" },
   { id: "aurora", name: "Aurora" },
   { id: "hills", name: "Hills" },
+  { id: "sea-glass", name: "Sea Glass" },
 ] as const;
 
 export type BackgroundId = (typeof BACKGROUNDS)[number]["id"] | "custom";

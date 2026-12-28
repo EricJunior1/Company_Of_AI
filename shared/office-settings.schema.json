@@ -13,7 +13,7 @@
       "additionalProperties": { "type": ["string", "null"] }
     },
     "background": {
-      "enum": ["white", "sky", "sunrise", "lavender", "lake", "dunes", "aurora"]
+      "enum": ["white", "sky", "sunrise", "lavender", "lake", "dunes", "aurora", "sea-glass"]
     }
   }
 }
