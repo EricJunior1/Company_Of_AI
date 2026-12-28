@@ -81,6 +81,14 @@ export function VaultDialog({
     load();
   }, [load]);
 
+  // closing or reloading the tab would lose the changes
+  useEffect(() => {
+    if (!changed) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [changed]);
+
   function go(to: "list" | "close", sure = false) {
     if (changed && !sure) return setLeaving(to);
     setLeaving(null);
