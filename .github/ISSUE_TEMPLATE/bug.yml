@@ -18,7 +18,7 @@ body:
       label: Steps to see it
       placeholder: |
         1. docker compose up
-        2. Continue as Guest
+        2. Open http://localhost:3000/auth and enter my name
         3. ...
     validations:
       required: true

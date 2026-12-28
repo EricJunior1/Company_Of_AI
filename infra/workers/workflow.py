@@ -1,0 +1,63 @@
+"""One run: decide, use the tools, decide again, until there is an answer.
+
+Temporal replays this code after a crash, so nothing in here may touch the network, the clock or the database.
+That all happens in steps.py. Only ids go through here: Temporal's history holds no messages and no results.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from datetime import timedelta
+from typing import Any
+
+from temporalio import workflow
+from temporalio.common import RetryPolicy
+from temporalio.exceptions import ActivityError, is_cancelled_exception
+
+with workflow.unsafe.imports_passed_through():
+    from steps import MAX_TRIES, End, RunRef, StepRef, Steps
+
+MAX_TURNS = 200  # a run that never ends is stopped here. Real budgets come with the Manager
+
+QUICK: dict[str, Any] = {  # only the database: tried again until it is back
+    "start_to_close_timeout": timedelta(seconds=30),
+    "retry_policy": RetryPolicy(maximum_interval=timedelta(seconds=10)),
+}
+WORK: dict[str, Any] = {
+    "start_to_close_timeout": timedelta(minutes=30),
+    "heartbeat_timeout": timedelta(seconds=10),  # this long after a crash, another worker takes the step
+    "retry_policy": RetryPolicy(maximum_interval=timedelta(seconds=10), maximum_attempts=MAX_TRIES),
+    "cancellation_type": workflow.ActivityCancellationType.WAIT_CANCELLATION_COMPLETED,
+}
+
+
+@workflow.defn(name="run")
+class RunWorkflow:
+    @workflow.run
+    async def run(self, ref: RunRef, turn: int = 1) -> None:
+        try:
+            if turn == 1 and not await workflow.execute_activity_method(Steps.begin, ref, **QUICK):
+                return
+            end = await self.work(ref, turn)
+        except (asyncio.CancelledError, ActivityError) as error:
+            if is_cancelled_exception(error):
+                end = End(ref, "stopped")
+            else:
+                end = End(ref, "failed", "A step failed too many times. The worker's log says why.")
+        await workflow.execute_activity_method(Steps.finish, end, **QUICK)
+
+    async def work(self, ref: RunRef, turn: int) -> End:
+        while turn <= MAX_TURNS:
+            tools = await workflow.execute_activity_method(Steps.decide, StepRef(ref, turn, 0), **WORK)
+            if tools == 0:
+                return End(ref, "done")
+            await asyncio.gather(
+                *(
+                    workflow.execute_activity_method(Steps.use_tool, StepRef(ref, turn, place), **WORK)
+                    for place in range(1, tools + 1)
+                )
+            )
+            turn += 1
+            if workflow.info().is_continue_as_new_suggested():  # a long history gets slow: go on with an empty one
+                workflow.continue_as_new(args=[ref, turn])
+        return End(ref, "failed", f"Stopped after {MAX_TURNS} rounds without an answer.")

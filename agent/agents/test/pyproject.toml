@@ -4,6 +4,7 @@ version = "0.1.0"
 requires-python = ">=3.12"
 dependencies = [
     "agent-memory[local]",
+    "agent-runtime",
     "daytona[v0-sdk]>=2.17.0",
     "e2b-desktop>=2.7.3",
     "langchain>=1.7.0",
@@ -20,4 +21,5 @@ dev = [
 ]
 
 [tool.uv.sources]
+agent-runtime = { path = "..", editable = true }
 agent-memory = { path = "../../memory", editable = true }

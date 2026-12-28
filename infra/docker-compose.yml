@@ -21,6 +21,23 @@ services:
       timeout: 3s
       retries: 30
 
+  # Keeps track of every run, so the workers (infra/workers) can crash and go on. Its page: http://localhost:8233
+  # For your own computer. On a server for many people, use Temporal Cloud (TEMPORAL_* in .env).
+  temporal:
+    image: temporalio/temporal:1.11.0
+    command: server start-dev --ip 0.0.0.0 --db-filename /home/temporal/data/temporal.db --log-level warn
+    user: root # the volume belongs to root
+    ports:
+      - "127.0.0.1:7233:7233"
+      - "127.0.0.1:8233:8233"
+    volumes:
+      - temporal:/home/temporal/data
+    healthcheck:
+      test: ["CMD", "temporal", "operator", "cluster", "health"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
   # Rust gateway on http://localhost:8080. Needs the web app running (pnpm dev). Not started by default:
   #   docker compose -f infra/docker-compose.yml up gateway
   gateway:
@@ -43,8 +60,36 @@ services:
       db:
         condition: service_healthy
 
+  # Rust policy server on http://localhost:8090. Reads the keys from .env in the repo root. Not started by default:
+  #   docker compose --env-file .env -f infra/docker-compose.yml up policy
+  policy:
+    image: rust:1-bookworm
+    profiles: [policy]
+    command: cargo run -p policy
+    working_dir: /repo/server
+    environment:
+      APP_DATABASE_URL: postgresql://app_user:localapp@db:5432/ai_company
+      POLICY_BIND: 0.0.0.0:8090
+      POLICY_TOKEN: ${POLICY_TOKEN:-}
+      TAVILY_API_KEY: ${TAVILY_API_KEY:-}
+      FIRECRAWL_API_KEY: ${FIRECRAWL_API_KEY:-}
+      SERPAPI_API_KEY: ${SERPAPI_API_KEY:-}
+      COMPOSIO_API_KEY: ${COMPOSIO_API_KEY:-}
+      CARGO_TARGET_DIR: /repo/server/target-linux
+    ports:
+      - "127.0.0.1:8090:8090"
+    volumes:
+      - ../server:/repo/server
+      - ../shared:/repo/shared:ro # the list of tools
+      - cargo:/usr/local/cargo/registry
+    depends_on:
+      db:
+        condition: service_healthy
+
 volumes:
   cargo:
     name: ai-company-cargo # shared with the test commands in server/README.md
   pg:
     name: ai-company-pg
+  temporal:
+    name: ai-company-temporal

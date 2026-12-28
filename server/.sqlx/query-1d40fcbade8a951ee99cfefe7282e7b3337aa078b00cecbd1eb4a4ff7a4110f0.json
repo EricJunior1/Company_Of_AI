@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO usage (tenant_id, id, agent_id, card_id, job_id, kind, name, usd)\n         VALUES ($1, $2, $3, $4, $5, 'tool', $6, $7::float8::numeric)\n         ON CONFLICT (tenant_id, id) DO UPDATE SET usd = EXCLUDED.usd, reserved = true",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Float8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1d40fcbade8a951ee99cfefe7282e7b3337aa078b00cecbd1eb4a4ff7a4110f0"
+}

@@ -60,6 +60,30 @@ export const ConnectionsIcon = ({ className }: IconProps) => (
   </svg>
 );
 
+/** Three layers on top of each other: one step after another. */
+export const ActivityIcon = ({ className }: IconProps) => (
+  <svg
+    viewBox="0 0 24 24"
+    className={className}
+    fill="#fff"
+    stroke="#475569"
+    strokeWidth="1.2"
+    strokeLinejoin="round"
+    strokeLinecap="round"
+    aria-hidden="true"
+  >
+    <path d="M3.5 15.6 12 11.1l8.5 4.5v2L12 22.1l-8.5-4.5z" />
+    <path d="M3.5 10.9 12 6.4l8.5 4.5v2L12 17.4l-8.5-4.5z" />
+    <path d="M3.5 6.2 12 1.7l8.5 4.5v2L12 12.7 3.5 8.2z" />
+    <path
+      d="M3.5 6.2 12 10.7l8.5-4.5M12 10.7v2M3.5 12.9l8.5 4.5 8.5-4.5"
+      fill="none"
+      stroke="#94a3b8"
+      strokeWidth="0.9"
+    />
+  </svg>
+);
+
 export const SettingsIcon = ({ className }: IconProps) => (
   <Solid className={className} outline="M2 8.5 7 3.5h10l5 5v7l-5 5H7l-5-5z">
     <path d="M2 8.5l5 5h10l5-5M7 13.5v7M17 13.5v7" />

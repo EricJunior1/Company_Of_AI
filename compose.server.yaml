@@ -19,6 +19,13 @@ services:
       APP_DATABASE_URL: postgresql://app_user:${APP_DB_PASSWORD}@db:5432/ai_company
       AUTH_DATABASE_URL: postgresql://auth_user:${AUTH_DB_PASSWORD}@db:5432/ai_company
 
+  worker:
+    environment:
+      APP_DATABASE_URL: postgresql://app_user:${APP_DB_PASSWORD}@db:5432/ai_company
+
+  temporal:
+    restart: unless-stopped
+
   # The only part the internet can reach. Gets and renews the HTTPS certificate by itself.
   https:
     image: caddy:2

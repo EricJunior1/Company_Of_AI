@@ -67,13 +67,21 @@ New here? Each of these is small, needs no paid API key, and says when it is don
 
 | Issue | You will touch | Skills |
 |---|---|---|
-| [Add a new office background](.github/good_first_issues.md#1-add-a-new-office-background) | The 3D office | A little TypeScript, an eye for colour |
-| [Make the infra README match reality](.github/good_first_issues.md#2-make-the-infra-readme-match-reality) | Docs | Reading, no code |
-| [Move through the office toolbar with arrow keys](.github/good_first_issues.md#3-move-through-the-office-toolbar-with-arrow-keys) | Accessibility | React |
-| [Add the first web tests](.github/good_first_issues.md#4-add-the-first-web-tests) | Office settings check | TypeScript, Vitest |
-| [Check Python code with Ruff in CI](.github/good_first_issues.md#5-check-python-code-with-ruff-in-ci) | CI | Python, GitHub Actions |
+| [Add a new office background](https://github.com/ronitrai27/Company_Of_AI/issues/1) | The 3D office | A little TypeScript, an eye for colour |
+| [Make the infra README match what is in the folder](https://github.com/ronitrai27/Company_Of_AI/issues/2) | Docs | Reading, no code |
+| [Numbered lists lose their numbers](https://github.com/ronitrai27/Company_Of_AI/issues/3) | The Vault | React |
+| [Say when the voice key is missing](https://github.com/ronitrai27/Company_Of_AI/issues/4) | Agent settings | TypeScript, React |
+| [Cover the company settings rules](https://github.com/ronitrai27/Company_Of_AI/issues/5) | Tests | Basic TypeScript |
 
-Pick one, say so in an issue, and follow [CONTRIBUTING.md](CONTRIBUTING.md). Questions are welcome in issues too.
+Want something bigger? These need some experience:
+
+| Issue | You will touch | Skills |
+|---|---|---|
+| [Move through the toolbar with arrow keys](https://github.com/ronitrai27/Company_Of_AI/issues/6) | The 3D office | React, accessibility |
+| [Check Python code with Ruff](https://github.com/ronitrai27/Company_Of_AI/issues/7) | CI | Python, GitHub Actions |
+| [Shut down cleanly on SIGTERM](https://github.com/ronitrai27/Company_Of_AI/issues/8) | Gateway, sandbox controller | Rust |
+
+Pick one, comment on it, and follow [CONTRIBUTING.md](CONTRIBUTING.md). See also [all open issues](https://github.com/ronitrai27/Company_Of_AI/issues). Questions are welcome in issues too.
 
 ## A look inside
 

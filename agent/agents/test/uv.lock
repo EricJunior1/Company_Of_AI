@@ -36,11 +36,29 @@ requires-dist = [
 provides-extras = ["local"]
 
 [[package]]
+name = "agent-runtime"
+version = "0.1.0"
+source = { editable = "../" }
+dependencies = [
+    { name = "httpx" },
+    { name = "langchain" },
+    { name = "pydantic" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx", specifier = ">=0.27" },
+    { name = "langchain", specifier = ">=1.7.0" },
+    { name = "pydantic", specifier = ">=2.10" },
+]
+
+[[package]]
 name = "agent-test-browser"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
     { name = "agent-memory", extra = ["local"] },
+    { name = "agent-runtime" },
     { name = "daytona", extra = ["v0-sdk"] },
     { name = "e2b-desktop" },
     { name = "langchain" },
@@ -59,6 +77,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "agent-memory", extras = ["local"], editable = "../../memory" },
+    { name = "agent-runtime", editable = "../" },
     { name = "daytona", extras = ["v0-sdk"], specifier = ">=2.17.0" },
     { name = "e2b-desktop", specifier = ">=2.7.3" },
     { name = "langchain", specifier = ">=1.7.0" },

@@ -1,0 +1,284 @@
+//! Whole calls, from the HTTP request to the rows in the database. The providers are fake, so this is free.
+//! Needs a migrated database: TEST_DATABASE_URL (the owner) and APP_DATABASE_URL. See server/README.md.
+//! Every test makes its own company, so they can run at the same time.
+
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use policy::apps::Apps;
+use policy::routes::{Policy, router};
+use policy::web::{Keys, Urls, Web};
+use serde_json::{Value, json};
+use sqlx::PgPool;
+use tokio::task::JoinSet;
+use uuid::Uuid;
+use wiremock::matchers::{body_partial_json, method, path, query_param};
+use wiremock::{Mock, MockServer, ResponseTemplate};
+
+const TOKEN: &str = "test-token";
+const SECRET: &str = "serp-secret-key";
+
+/// One company with one agent, our server, and a fake internet.
+struct Office {
+    url: String,
+    internet: MockServer,
+    owner: PgPool,
+    tenant: Uuid,
+    agent: Uuid,
+}
+
+async fn office(role: &str) -> Office {
+    let internet = MockServer::start().await;
+    let urls = Urls { tavily: internet.uri(), firecrawl: format!("{}/fc", internet.uri()), serpapi: internet.uri(), arxiv: internet.uri() };
+    office_with(role, internet, urls).await
+}
+
+async fn office_with(role: &str, internet: MockServer, urls: Urls) -> Office {
+    let env = |name: &str| std::env::var(name).unwrap_or_else(|_| panic!("{name} is not set, see server/README.md"));
+    let owner = PgPool::connect(&env("TEST_DATABASE_URL")).await.unwrap();
+    let tenant = sqlx::query_scalar("INSERT INTO tenants (name) VALUES ('Test') RETURNING id").fetch_one(&owner).await.unwrap();
+    let agent = sqlx::query_scalar("INSERT INTO agents (tenant_id, name, role) VALUES ($1, 'A', $2) RETURNING id")
+        .bind(tenant)
+        .bind(role)
+        .fetch_one(&owner)
+        .await
+        .unwrap();
+
+    let http = reqwest::Client::new();
+    let keys = Keys { tavily: "t".into(), firecrawl: "f".into(), serpapi: SECRET.into() };
+    let policy = Policy {
+        token: TOKEN.into(),
+        pool: PgPool::connect(&env("APP_DATABASE_URL")).await.unwrap(),
+        tools: policy::tools::load().unwrap(),
+        web: Web::new(http.clone(), keys, urls, Duration::from_millis(300)),
+        apps: Apps { http, url: format!("{}/composio", internet.uri()), key: "c".into() },
+    };
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/v1/call", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, router(Arc::new(policy))).await });
+    Office { url, internet, owner, tenant, agent }
+}
+
+impl Office {
+    fn body(&self, tool: &str, args: Value) -> Value {
+        json!({ "call_id": Uuid::new_v4(), "tenant_id": self.tenant, "agent_id": self.agent, "tool": tool, "args": args })
+    }
+
+    async fn call(&self, tool: &str, args: Value) -> (u16, Value) {
+        post(self.url.clone(), self.body(tool, args)).await
+    }
+
+    async fn settings(&self, settings: Value) {
+        self.run("INSERT INTO company_settings (tenant_id, settings) VALUES ($1, $2)", settings).await;
+    }
+
+    async fn permission(&self, level: &str) {
+        let sql = "INSERT INTO agent_permissions (tenant_id, agent_id, app, level) SELECT $1, id, 'gmail', $2->>0 FROM agents WHERE tenant_id = $1";
+        self.run(sql, json!([level])).await;
+    }
+
+    async fn run(&self, sql: &str, value: Value) {
+        sqlx::query(sql).bind(self.tenant).bind(value).execute(&self.owner).await.unwrap();
+    }
+
+    /// One value from this company's rows. `$1` is the tenant.
+    async fn see(&self, sql: &str) -> Value {
+        sqlx::query_scalar(sql).bind(self.tenant).fetch_one(&self.owner).await.unwrap()
+    }
+
+    async fn fake(&self, at: &str, reply: ResponseTemplate) {
+        Mock::given(path(at)).respond_with(reply).mount(&self.internet).await;
+    }
+
+    async fn requests(&self) -> usize {
+        self.internet.received_requests().await.unwrap().len()
+    }
+}
+
+async fn post(url: String, body: Value) -> (u16, Value) {
+    let reply = reqwest::Client::new().post(url).bearer_auth(TOKEN).json(&body).send().await.unwrap();
+    (reply.status().as_u16(), reply.json().await.unwrap())
+}
+
+/// Sends all of them at the same moment.
+async fn together(url: &str, bodies: Vec<Value>) -> Vec<(u16, Value)> {
+    let mut calls = JoinSet::new();
+    for body in bodies {
+        calls.spawn(post(url.to_owned(), body));
+    }
+    calls.join_all().await
+}
+
+fn tavily(urls: &[&str]) -> ResponseTemplate {
+    let hits: Vec<Value> = urls.iter().map(|url| json!({ "url": url, "title": "T", "content": "C", "score": 0.9 })).collect();
+    ResponseTemplate::new(200).set_body_json(json!({ "results": hits }))
+}
+
+const AUDIT: &str = "SELECT jsonb_agg(jsonb_build_array(action, decision) ORDER BY seq) FROM audit_log WHERE tenant_id = $1";
+
+#[tokio::test]
+async fn gmail_can_be_read_but_not_written() {
+    let office = office("Manager").await;
+    let emails = ResponseTemplate::new(200).set_body_json(json!({ "successful": true, "error": null, "data": { "messages": [1] } }));
+    Mock::given(method("POST"))
+        .and(path("/composio/tools/execute/GMAIL_FETCH_EMAILS"))
+        .and(body_partial_json(json!({ "user_id": office.tenant }))) // the company's own account
+        .respond_with(emails)
+        .mount(&office.internet)
+        .await;
+
+    let search = json!({ "query": "from:priya" });
+    assert_eq!(office.call("gmail_search", search.clone()).await.0, 403, "no permission yet");
+    office.permission("read").await;
+    let (status, answer) = office.call("gmail_search", search).await;
+    assert_eq!((status, &answer["data"]["messages"]), (200, &json!([1])), "{answer}");
+
+    for tool in ["gmail_draft", "gmail_send", "GMAIL_SEND_EMAIL"] {
+        assert_eq!(office.call(tool, json!({})).await.1["error"], "refused", "{tool}");
+    }
+    assert_eq!(office.requests().await, 1, "a refused call reached the app");
+    let expected = json!([
+        ["gmail_search", "refused"], ["gmail_search", "allowed"], ["gmail_draft", "refused"], ["gmail_send", "refused"],
+        ["GMAIL_SEND_EMAIL", "refused"]
+    ]);
+    assert_eq!(office.see(AUDIT).await, expected);
+}
+
+#[tokio::test]
+async fn five_searches_run_at_the_same_time_and_leave_their_addresses() {
+    let office = office("Researcher").await;
+    office.fake("/search", tavily(&["https://a.org/exact?page=1", "https://b.org/"]).set_delay(Duration::from_millis(1500))).await;
+    let bodies = (0..5).map(|i| office.body("search_web", json!({ "query": format!("topic {i}") }))).collect();
+    let answers = together(&office.url, bodies).await;
+
+    assert!(answers.iter().all(|(status, _)| *status == 200), "{answers:?}");
+    let overlap = "SELECT to_jsonb(max(created_at) < min(finished_at)) FROM web_calls WHERE tenant_id = $1";
+    assert_eq!(office.see(overlap).await, json!(true), "the last one started only after the first had finished");
+    let traced = office.see("SELECT jsonb_agg(DISTINCT pages->0->>'url') FROM web_calls WHERE tenant_id = $1 AND status = 'succeeded'").await;
+    assert_eq!(traced, json!(["https://a.org/exact?page=1"]));
+    assert_eq!(office.see("SELECT to_jsonb(count(DISTINCT query)) FROM web_calls WHERE tenant_id = $1").await, json!(5));
+}
+
+#[tokio::test]
+async fn searches_at_the_same_time_cannot_overspend() {
+    let office = office("Researcher").await;
+    office.settings(json!({ "dailyUsd": 0.5 })).await;
+    office.fake("/search", tavily(&["https://a.org"]).set_delay(Duration::from_millis(1500))).await;
+    let spent = "INSERT INTO usage (tenant_id, agent_id, kind, name, usd) SELECT $1, id, 'model', 'm', ($2->>0)::numeric FROM agents WHERE tenant_id = $1";
+    office.run(spent, json!([0.47])).await; // $0.03 left, and a search can cost up to $0.012
+
+    let bodies = (0..5).map(|i| office.body("search_web", json!({ "query": format!("topic {i}") }))).collect();
+    let answers = together(&office.url, bodies).await;
+    let with = |status: u16| answers.iter().filter(|(s, _)| *s == status).count();
+    assert_eq!((with(200), with(429)), (2, 3), "{answers:?}");
+    assert_eq!(office.requests().await, 2);
+    // the real price replaces the reserved one
+    assert_eq!(office.see("SELECT to_jsonb(sum(usd)::float8) FROM usage WHERE tenant_id = $1").await, json!(0.486));
+}
+
+#[tokio::test]
+async fn a_cards_own_budget_counts_too() {
+    let office = office("Researcher").await;
+    office.fake("/search", tavily(&["https://a.org"])).await;
+    let sql = "INSERT INTO cards (tenant_id, title, owner_id, idempotency_key, budget) SELECT $1, 'C', id, 'k', $2 FROM agents WHERE tenant_id = $1";
+    office.run(sql, json!({ "tool_calls": 1 })).await;
+    let card = office.see("SELECT to_jsonb(id) FROM cards WHERE tenant_id = $1").await;
+    for expected in [200, 429] {
+        let mut body = office.body("search_web", json!({ "query": "topic" }));
+        body["card_id"] = card.clone();
+        assert_eq!(post(office.url.clone(), body).await.0, expected);
+    }
+}
+
+#[tokio::test]
+async fn a_retry_is_not_paid_twice() {
+    let office = office("Researcher").await;
+    office.fake("/search", tavily(&["https://a.org"])).await;
+    let mut body = office.body("search_web", json!({ "query": "same" }));
+    let first = post(office.url.clone(), body.clone()).await;
+    assert_eq!(first, post(office.url.clone(), body.clone()).await);
+    assert_eq!((first.0, office.requests().await), (200, 1));
+
+    body["args"]["query"] = json!("something else");
+    assert_eq!(post(office.url.clone(), body).await.0, 400, "a used call id must not answer a different question");
+}
+
+#[tokio::test]
+async fn a_failed_search_costs_nothing_and_can_be_tried_again() {
+    let office = office("Researcher").await;
+    let broken = ResponseTemplate::new(500);
+    Mock::given(path("/search")).respond_with(broken).up_to_n_times(1).mount(&office.internet).await;
+    let body = office.body("search_patents", json!({ "query": "battery" }));
+    assert_eq!(post(office.url.clone(), body.clone()).await.0, 502);
+    assert_eq!(office.see("SELECT to_jsonb(sum(usd)::float8) FROM usage WHERE tenant_id = $1").await, json!(0));
+
+    let patent = json!({ "patent_link": "https://patents.google.com/patent/US1/en", "title": "P", "assignee": "Acme" });
+    let good = ResponseTemplate::new(200).set_body_json(json!({ "organic_results": [patent] }));
+    Mock::given(path("/search")).and(query_param("engine", "google_patents")).respond_with(good).mount(&office.internet).await;
+    let (status, answer) = post(office.url.clone(), body).await;
+    assert_eq!((status, &answer["pages"][0]["url"]), (200, &json!("https://patents.google.com/patent/US1/en")));
+}
+
+#[tokio::test]
+async fn blocked_sites_stay_out() {
+    let office = office("Researcher").await;
+    office.settings(json!({ "blockedSites": ["bad.com"] })).await;
+    office.fake("/search", tavily(&["https://www.bad.com/x", "https://good.com"])).await;
+    let moved = json!({ "data": { "markdown": "hi", "metadata": { "url": "https://bad.com/landing", "statusCode": 200 } } });
+    office.fake("/fc/scrape", ResponseTemplate::new(200).set_body_json(moved)).await;
+
+    let (_, answer) = office.call("search_web", json!({ "query": "topic" })).await;
+    assert_eq!((answer["pages"].as_array().unwrap().len(), &answer["pages"][0]["url"]), (1, &json!("https://good.com")));
+    let before = office.requests().await;
+    assert_eq!(office.call("read_page", json!({ "url": "https://shop.bad.com" })).await.0, 403);
+    assert_eq!(office.requests().await, before, "a blocked page was opened");
+    assert_eq!(office.call("read_page", json!({ "url": "https://good.com/link" })).await.0, 403, "it led to a blocked site");
+}
+
+#[tokio::test]
+async fn the_backup_answers_when_the_first_choice_is_down() {
+    let office = office("Manager").await;
+    office.fake("/search", ResponseTemplate::new(429)).await;
+    let hits = json!({ "success": true, "data": { "web": [{ "url": "https://a.org", "title": "T", "description": "D" }] } });
+    office.fake("/fc/search", ResponseTemplate::new(200).set_body_json(hits)).await;
+    let (status, answer) = office.call("search_web", json!({ "query": "topic", "days": 7 })).await;
+    assert_eq!((status, &answer["provider"], &answer["pages"][0]["text"]), (200, &json!("firecrawl"), &json!("D")));
+}
+
+#[tokio::test]
+async fn arxiv_is_asked_one_at_a_time() {
+    let office = office("Researcher").await;
+    let xml = r#"<feed xmlns="http://www.w3.org/2005/Atom"><entry><id>http://arxiv.org/abs/2601.1v1</id>
+        <title>Agent  memory</title><summary>About &amp; more</summary><published>2026-01-01T00:00:00Z</published></entry></feed>"#;
+    office.fake("/api/query", ResponseTemplate::new(200).set_body_string(xml)).await;
+    let bodies = (0..3).map(|i| office.body("search_papers", json!({ "query": format!("memory {i}") }))).collect();
+    let begun = Instant::now();
+    let answers = together(&office.url, bodies).await;
+    assert!(begun.elapsed() >= Duration::from_millis(600), "3 requests need 2 gaps of 300 ms");
+    for (_, answer) in answers {
+        let page = &answer["pages"][0];
+        assert_eq!((&page["url"], &page["title"]), (&json!("https://arxiv.org/abs/2601.1v1"), &json!("Agent memory")));
+    }
+}
+
+#[tokio::test]
+async fn keys_never_reach_the_agent() {
+    let internet = MockServer::start().await;
+    let urls = Urls { serpapi: "http://127.0.0.1:9".into(), ..Urls::default() }; // nobody listens there
+    let office = office_with("Researcher", internet, urls).await;
+    let (status, answer) = office.call("search_patents", json!({ "query": "battery" })).await;
+    let stored = office.see("SELECT to_jsonb(error) FROM web_calls WHERE tenant_id = $1").await;
+    assert_eq!(status, 502);
+    assert!(!format!("{answer}{stored}").contains(SECRET), "{answer} {stored}");
+}
+
+#[tokio::test]
+async fn strangers_and_other_companies_get_nothing() {
+    let (a, b) = (office("Manager").await, office("Manager").await);
+    let mut body = a.body("search_web", json!({ "query": "topic" }));
+    let no_token = reqwest::Client::new().post(&a.url).json(&body).send().await.unwrap();
+    assert_eq!(no_token.status(), 401);
+    body["agent_id"] = json!(b.agent);
+    assert_eq!(post(a.url.clone(), body).await.0, 403);
+    assert_eq!(a.requests().await + b.requests().await, 0);
+}

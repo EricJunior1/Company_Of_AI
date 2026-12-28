@@ -56,6 +56,33 @@ services:
       migrate:
         condition: service_completed_successfully
 
+  # Runs the agents. Kill it, update it, start it again: their work goes on where it was.
+  worker:
+    build:
+      context: ./infra/workers
+      dockerfile_inline: |
+        FROM ghcr.io/astral-sh/uv:python3.13-bookworm-slim
+        WORKDIR /app
+        ENV UV_LINK_MODE=copy UV_PROJECT_ENVIRONMENT=/venv
+        COPY pyproject.toml uv.lock ./
+        RUN uv sync --locked --no-dev
+        COPY *.py ./
+        RUN useradd worker
+        USER worker
+        CMD ["/venv/bin/python", "worker.py"]
+    pull_policy: build
+    restart: unless-stopped
+    environment:
+      APP_DATABASE_URL: postgresql://app_user:localapp@db:5432/ai_company
+      TEMPORAL_ADDRESS: ${TEMPORAL_ADDRESS:-temporal:7233}
+      TEMPORAL_NAMESPACE: ${TEMPORAL_NAMESPACE:-default}
+      TEMPORAL_API_KEY: ${TEMPORAL_API_KEY:-}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      temporal:
+        condition: service_healthy
+
 volumes:
   web-data:
     name: ai-company-web
