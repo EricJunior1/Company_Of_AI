@@ -40,6 +40,11 @@ export const ITEMS: Record<Kind, DecorItem[]> = {
     { id: "monstera", name: "Monstera" },
     { id: "olive", name: "Olive tree" },
     { id: "sculpture", name: "Linked rings" },
+    { id: "cactus", name: "Cactus" },
+    { id: "bonsai", name: "Bonsai" },
+    { id: "fig", name: "Fiddle-leaf fig" },
+    { id: "stones", name: "Balanced stones" },
+    { id: "moon", name: "Crescent moon" },
   ],
   painting: [
     { id: "original", name: "Triangle" },

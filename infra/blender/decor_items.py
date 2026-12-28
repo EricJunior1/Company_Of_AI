@@ -289,6 +289,98 @@ def sculpture():
     ring(0.17, 0.052, "sand", (0.06, 1.19, 0.05), (0, -math.pi / 4 + 0.35, -0.2))
 
 
+def cactus():
+    """A tall ribbed cactus with two arms and a small flower, in a terracotta pot."""
+    profile = [(0.16, 0), (0.2, 0.03), (0.245, 0.36), (0.265, 0.37), (0.265, 0.43), (0.22, 0.43), (0.215, 0.39)]
+    loft([[(r * math.sin(TAU * k / 32), y, r * math.cos(TAU * k / 32)) for k in range(32)] for r, y in profile], "terracotta")
+    cyl(0.215, 0.215, 0.02, (0, 0.39, 0), mat="sand", segs=24)
+
+    def stem(points, r):
+        pts = [Vector(p) for p in points]
+        rings, side = [], None
+        n = len(pts)
+        tip = (pts[-1] - pts[-2]).normalized()
+        extra = [(pts[-1] + tip * r * math.sin(a), math.cos(a)) for a in (0.45, 0.85, 1.2, 1.45)]
+        for i, (p, k) in enumerate([(p, 1.0) for p in pts] + extra):
+            j = min(i, n - 1)
+            ahead = (pts[min(j + 1, n - 1)] - pts[max(j - 1, 0)]).normalized()
+            side = ahead.orthogonal() if side is None else side - ahead * side.dot(ahead)
+            side.normalize()
+            up = ahead.cross(side)
+            rings.append([p + (side * math.cos(a) + up * math.sin(a)) * r * k * (1 + 0.1 * math.cos(9 * a))
+                          for a in (TAU * q / 36 for q in range(36))])
+        loft(rings, "monstera_light")
+
+    stem([(0, 0.38, 0), (0, 0.6, 0), (0, 0.9, 0), (0, 1.22, 0)], 0.105)
+    stem([(0.06, 0.66, 0), (0.17, 0.67, 0), (0.225, 0.73, 0), (0.235, 0.84, 0), (0.235, 0.98, 0)], 0.062)
+    stem([(-0.06, 0.8, 0), (-0.15, 0.81, 0), (-0.2, 0.87, 0), (-0.21, 0.96, 0), (-0.21, 1.06, 0)], 0.055)
+    for k in range(7):
+        a = TAU * k / 7
+        sphere(0.03, (math.sin(a) * 0.033, 1.33, math.cos(a) * 0.033), (0, a, 0), mat="rose", segs=10, rings=6, scale=(0.8, 0.55, 1.4))
+    sphere(0.022, (0, 1.345, 0), mat="mustard", segs=10, rings=6)
+
+
+def bonsai():
+    """A bonsai with three flat clouds of leaves, on a low oak stand."""
+    box((0.58, 0.05, 0.42), (0, 0.44, 0), mat="wood", r=0.015)
+    for x in (-0.24, 0.24):
+        for z in (-0.16, 0.16):
+            box((0.045, 0.42, 0.045), (x, 0.21, z), mat="wood", r=0.008)
+    box((0.46, 0.12, 0.3), (0, 0.535, 0), mat="sky_deep", r=0.035)
+    box((0.41, 0.02, 0.25), (0, 0.595, 0), mat="bark", r=0.005)
+    trunk = [(-0.06, 0.59, 0), (-0.1, 0.72, 0.01), (0.04, 0.83, 0.02), (0.09, 0.96, 0), (-0.01, 1.09, 0), (0.02, 1.2, 0)]
+    tube(trunk, lambda t: 0.052 - 0.036 * t, "bark")
+    tube(bend((-0.04, 0.79, 0.01), (-0.16, 0.84, 0.03), (-0.24, 0.88, 0.02), 6), 0.015, "bark")
+    tube(bend((0.08, 0.94, 0), (0.18, 0.98, -0.02), (0.24, 1.02, 0), 6), 0.013, "bark")
+    rng = random.Random(7)
+    for (x, y, z), r in (((-0.25, 0.91, 0.02), 0.17), ((0.25, 1.05, 0), 0.155), ((0.01, 1.25, 0), 0.2)):
+        for i in range(34):
+            a, d = rng.uniform(0, TAU), math.sqrt(rng.random()) * r
+            lift = (1 - (d / r) ** 2) * 0.055
+            sphere(rng.uniform(0.045, 0.062), (x + math.cos(a) * d, y + lift * rng.random() + 0.01, z + math.sin(a) * d * 0.8),
+                   mat=("olive_dark", "monstera", "monstera_light")[i % 3], segs=7, rings=5, scale=(1, 0.62, 1))
+
+
+def fiddle_fig():
+    """A fiddle-leaf fig: big leaves up a thin trunk, in a soft pink pot."""
+    profile = [(0.17, 0), (0.21, 0.02), (0.255, 0.4), (0.24, 0.43), (0.22, 0.43), (0.215, 0.39)]
+    loft([[(r * math.sin(TAU * k / 32), y, r * math.cos(TAU * k / 32)) for k in range(32)] for r, y in profile], "peach")
+    cyl(0.215, 0.215, 0.02, (0, 0.39, 0), mat="bark", segs=24)
+    tube(bend((0, 0.38, 0), (0.05, 0.85, 0.02), (0.01, 1.32, 0), 10), lambda t: 0.026 - 0.012 * t, "bark")
+    for i in range(17):
+        t = i / 16
+        a = i * 2.4
+        y = 0.66 + 0.72 * t
+        x = 0.05 * 2 * t * (1 - t) * 2
+        size = 0.34 - 0.08 * t
+        with group((x, y, 0), (0, a, 0)):
+            tube([(0, 0, 0), (0, 0.035, 0.07)], 0.007, "monstera", segs=5)
+            leaf(size, size * 0.74, "monstera" if i % 3 else "monstera_light", (0, 0.035, 0.065), 68 - 48 * t, 0.22, fold=0.16)
+
+
+# ---------- statues ----------
+def balanced_stones():
+    """Smooth stones balanced on each other, on a round plinth."""
+    cyl(0.25, 0.27, 0.5, (0, 0.25, 0), mat="boucle", segs=40, bevel=0.015)
+    cyl(0.29, 0.29, 0.04, (0, 0.52, 0), mat="wood", segs=40, bevel=0.012)
+    y = 0.54
+    for r, h, dx, tilt, mat in ((0.21, 0.19, 0.0, 0.03, "charcoal"), (0.165, 0.17, 0.025, -0.09, "sage_fabric"),
+                                (0.14, 0.14, -0.02, 0.1, "terracotta_soft"), (0.095, 0.13, 0.015, -0.07, "sand"),
+                                (0.055, 0.09, 0.0, 0.05, "gold")):
+        sphere(1, (dx, y + h / 2, 0), (0, 0, tilt), mat=mat, segs=28, rings=18, scale=(r, h / 2, r * 0.85))
+        y += h - 0.012
+
+
+def moon():
+    """A golden crescent moon that holds a small lilac planet, on a dark plinth."""
+    cyl(0.2, 0.23, 0.52, (0, 0.26, 0), mat="charcoal", segs=40, bevel=0.015)
+    cyl(0.25, 0.25, 0.035, (0, 0.537, 0), mat="gold", segs=40, bevel=0.01)
+    with group((0, 0.93, 0), (0, math.pi / 4, 0)):
+        pts = [(math.cos(a) * 0.32, math.sin(a) * 0.32, 0) for a in (math.radians(135 + 270 * i / 48) for i in range(49))]
+        tube(pts, lambda t: 0.006 + 0.078 * math.sin(math.pi * t) ** 0.8, "gold", segs=20)
+        sphere(0.105, (0.01, -0.13, 0), mat="lilac_soft", segs=28, rings=18)
+
+
 # ---------- paintings: middle at (0, 0), facing +z ----------
 def frame(w, h, mat="wood", x=0.0, paper="cream", border=0.035):
     for sy in (-1, 1):
@@ -587,7 +679,8 @@ def pebble_table():
 
 
 # item name -> how to build it. "original" is what the office has today; it comes from build_office.py itself.
-PLANTS = {"monstera": monstera, "olive": olive_tree, "snake": snake_plant, "sculpture": sculpture}
+PLANTS = {"monstera": monstera, "olive": olive_tree, "snake": snake_plant, "sculpture": sculpture,
+          "cactus": cactus, "bonsai": bonsai, "fig": fiddle_fig, "stones": balanced_stones, "moon": moon}
 PAINTINGS = {"arches": art_arches, "dunes": art_dunes, "botanical": art_botanical, "waves": art_waves}
 VAULTS = {"oak": oak_cabinet, "safe": safe, "lockers": color_lockers}
 LOUNGES = {"curved": curved_sofa, "corner": corner_sofa, "pebble": pebble_table}
