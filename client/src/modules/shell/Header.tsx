@@ -3,15 +3,20 @@
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useActivityPanel } from "@/modules/activity/store";
 import { useConnections } from "@/modules/connections/store";
-import { ConnectionsIcon } from "./icons";
+import { ActivityIcon, ConnectionsIcon } from "./icons";
 import { NAV } from "./nav";
 import { useFullView } from "./store";
 
-/** Breadcrumbs made from the address: /home/tasks -> Aikya > Home > Tasks. On the right: connect your apps. */
+const button =
+  "pointer-events-auto grid size-9 cursor-pointer place-items-center rounded-xl border border-neutral-300 bg-white outline-none transition-colors hover:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-neutral-900 aria-expanded:bg-neutral-100";
+
+/** Breadcrumbs made from the address: /home/tasks -> Aikya > Home > Tasks. On the right: connect your apps, and see what the agents do. */
 export default function Header() {
   const full = useFullView((s) => s.full);
   const openConnections = useConnections((s) => s.setOpen);
+  const activity = useActivityPanel();
   const parts = usePathname().split("/").filter(Boolean);
   const crumbs = parts.map((part, i) => {
     const href = `/${parts.slice(0, i + 1).join("/")}`;
@@ -50,16 +55,29 @@ export default function Header() {
           ))}
         </ol>
       </nav>
-      <button
-        type="button"
-        aria-label="Connections"
-        title="Connections"
-        aria-haspopup="dialog"
-        onClick={() => openConnections(true)}
-        className="pointer-events-auto grid size-9 cursor-pointer place-items-center rounded-xl border border-neutral-300 bg-white outline-none transition-colors hover:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-neutral-900"
-      >
-        <ConnectionsIcon className="size-6" />
-      </button>
+      <div className="flex gap-2">
+        <button
+          type="button"
+          aria-label="Connections"
+          title="Connections"
+          aria-haspopup="dialog"
+          onClick={() => openConnections(true)}
+          className={button}
+        >
+          <ConnectionsIcon className="size-6" />
+        </button>
+        <button
+          type="button"
+          aria-label="Activity"
+          title="Activity"
+          aria-expanded={activity.open}
+          aria-controls="activity"
+          onClick={activity.toggle}
+          className={button}
+        >
+          <ActivityIcon className="size-6" />
+        </button>
+      </div>
     </header>
   );
 }

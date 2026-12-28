@@ -37,8 +37,11 @@ TABLES = [
     "tenants", "users", "rooms", "agents", "episodes", "episode_summaries", "feedback", "dream_runs",
     "memories", "memory_versions", "memory_evidence", "memory_embeddings", "memory_uses",
     "office_settings", "company_settings", "vault_files",
+    "goals", "cards", "card_dependencies", "card_events", "messages", "ledger", "usage", "web_calls",
+    "agent_permissions", "audit_log", "sessions", "runs", "run_steps",
 ]
-APPEND_ONLY = ["episodes", "feedback", "memory_versions", "memory_evidence", "memory_uses"]
+APPEND_ONLY = ["episodes", "feedback", "memory_versions", "memory_evidence", "memory_uses",
+               "card_events", "messages", "audit_log"]
 
 
 @pytest.fixture(scope="module")
@@ -115,8 +118,50 @@ def seed_tenant(owner, app, name):
         c.execute("INSERT INTO company_settings (tenant_id) VALUES (%s)", (tid,))
         c.execute("INSERT INTO vault_files (tenant_id, user_id, name, content) VALUES (%s, %s, 'company-info.md', 'Acme')",
                   (tid, t["user"]))
+        seed_work(c, t)
+        t["session"] = one(c, "INSERT INTO sessions (tenant_id, agent_id, user_id) VALUES (%s, %s, %s) RETURNING id",
+                           (tid, t["agent"], t["user"]))
+        t["run"] = add_run(c, t, "seed", "chat", t["session"])
+        c.execute("INSERT INTO run_steps (tenant_id, run_id, turn, place, kind, title) VALUES (%s, %s, 1, 0, 'progress', 'x')",
+                  (tid, t["run"]))
         c.commit()
     return t
+
+
+def add_card(c, t, key, **kw):
+    row = {"tenant_id": t["tenant"], "title": "Compare 5 competitors", "owner_id": t["agent"], "idempotency_key": key, **kw}
+    q = sql.SQL("INSERT INTO cards ({}) VALUES ({}) RETURNING id").format(
+        sql.SQL(", ").join(map(sql.Identifier, row)), sql.SQL(", ").join(sql.Placeholder() * len(row)))
+    return one(c, q, list(row.values()))
+
+
+def add_audit(c, t, action):
+    c.execute("INSERT INTO audit_log (tenant_id, actor, action, decision, detail) VALUES (%s, 'agent:x', %s, 'allowed', %s)",
+              (t["tenant"], action, '{"b": 1, "a": "\u00e9"}'))
+
+
+def add_run(c, t, key, kind="background", session_id=None):
+    return one(c, "INSERT INTO runs (tenant_id, agent_id, session_id, kind, title, task, idempotency_key)"
+                  " VALUES (%s, %s, %s, %s, 'Run', 'secret plan', %s) RETURNING id",
+               (t["tenant"], t["agent"], session_id, kind, key))
+
+
+def seed_work(c, t):
+    """The tables of 0009_work.sql."""
+    tid, agent = t["tenant"], t["agent"]
+    t["goal"] = one(c, "INSERT INTO goals (tenant_id, title, idempotency_key) VALUES (%s, 'Launch', 'seed') RETURNING id", (tid,))
+    t["card"], t["card2"] = add_card(c, t, "seed", goal_id=t["goal"]), add_card(c, t, "seed-2")
+    c.execute("INSERT INTO card_dependencies (tenant_id, card_id, depends_on) VALUES (%s, %s, %s)", (tid, t["card2"], t["card"]))
+    c.execute("INSERT INTO card_events (tenant_id, card_id, kind, idempotency_key) VALUES (%s, %s, 'created', 'seed')",
+              (tid, t["card"]))
+    c.execute("INSERT INTO messages (tenant_id, from_user_id, to_agent_id, text, idempotency_key)"
+              " VALUES (%s, %s, %s, 'Any news?', 'seed')", (tid, t["user"], agent))
+    t["action"] = one(c, "INSERT INTO ledger (tenant_id, agent_id, card_id, step, tool, payload_hash, idempotency_key)"
+                         " VALUES (%s, %s, %s, '1', 'gmail_send', 'abc', 'seed') RETURNING id", (tid, agent, t["card"]))
+    c.execute("INSERT INTO usage (tenant_id, agent_id, kind, name, usd) VALUES (%s, %s, 'tool', 'search_web', 0.01)", (tid, agent))
+    c.execute("INSERT INTO web_calls (tenant_id, agent_id, tool, query) VALUES (%s, %s, 'search_web', 'q')", (tid, agent))
+    c.execute("INSERT INTO agent_permissions (tenant_id, agent_id, app, level) VALUES (%s, %s, 'gmail', 'read')", (tid, agent))
+    add_audit(c, t, "search_web")
 
 
 @pytest.fixture(scope="module")
@@ -132,12 +177,15 @@ def test_every_table_is_protected(world):
     with psycopg.connect(world["owner"]) as c:
         rows = c.execute("""
             SELECT c.relname, c.relrowsecurity, c.relforcerowsecurity, p.polqual IS NOT NULL, p.polwithcheck IS NOT NULL,
-                   p.polcmd = '*', (SELECT count(*) FROM pg_policy WHERE polrelid = c.oid)
-            FROM pg_class c LEFT JOIN pg_policy p ON p.polrelid = c.oid
+                   p.polcmd = '*', (SELECT count(*) FROM pg_policy WHERE polrelid = c.oid AND polname <> 'dispatch_sees_unfinished')
+            FROM pg_class c LEFT JOIN pg_policy p ON p.polrelid = c.oid AND p.polname <> 'dispatch_sees_unfinished'
             WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p') AND c.relname <> 'schema_migrations'
         """).fetchall()
+        extra = c.execute("""SELECT polrelid::regclass::text, polcmd::text, polroles::regrole[]::text FROM pg_policy
+                              WHERE polname = 'dispatch_sees_unfinished'""").fetchall()
     assert {r[0] for r in rows} == set(TABLES)
     assert [r for r in rows if r[1:] != (True, True, True, True, True, 1)] == []
+    assert extra == [("runs", "r", "{app_dispatch}")]  # the only other policy: read runs, for that role alone
 
 
 def test_app_role_cannot_bypass(world):
@@ -146,16 +194,24 @@ def test_app_role_cannot_bypass(world):
         assert c.execute("SELECT rolsuper, rolbypassrls, rolcreaterole FROM pg_roles WHERE rolname = current_user"
                          ).fetchone() == (False, False, False)
         assert one(c, "SELECT count(*) FROM pg_class WHERE pg_get_userbyid(relowner) = current_user") == 0
-        assert one(c, "SELECT count(*) FROM pg_auth_members WHERE member = 'app_user'::regrole") == 0
+        # It may switch to app_dispatch (sees ids of open runs), but never has those rights without switching
+        assert c.execute("SELECT roleid::regrole::text, inherit_option, admin_option FROM pg_auth_members"
+                         " WHERE member = 'app_user'::regrole").fetchall() == [("app_dispatch", False, False)]
 
 
 def test_schema_enums_match_database(world):
-    defs = json.loads((ROOT / "shared" / "memory.schema.json").read_text(encoding="utf-8"))["$defs"]
+    defs = {}
+    for name in ("memory", "board"):
+        defs |= json.loads((ROOT / "shared" / f"{name}.schema.json").read_text(encoding="utf-8"))["$defs"]
     pairs = {"ScopeType": ("memories", "scope_type"), "MemoryKind": ("memories", "kind"),
              "MemoryStatus": ("memories", "status"), "Trust": ("memories", "trust"),
              "EpisodeSource": ("episodes", "source_type"), "Outcome": ("episodes", "outcome"),
              "FeedbackSource": ("feedback", "source"), "Verdict": ("feedback", "verdict"),
-             "Relation": ("memory_evidence", "relation"), "DreamLevel": ("dream_runs", "level")}
+             "Relation": ("memory_evidence", "relation"), "DreamLevel": ("dream_runs", "level"),
+             "GoalStatus": ("goals", "status"), "CardStatus": ("cards", "status"), "CardEventKind": ("card_events", "kind"),
+             "MessageKind": ("messages", "kind"), "ChangeMode": ("messages", "change_mode"),
+             "LedgerStatus": ("ledger", "status"), "PermissionLevel": ("agent_permissions", "level"),
+             "WebCallStatus": ("web_calls", "status")}
     with psycopg.connect(world["owner"]) as c:
         for name, (table, col) in pairs.items():
             found = one(c, "SELECT array_agg(m[1]) FROM pg_constraint,"
@@ -279,6 +335,67 @@ def test_outside_content_cannot_become_behaviour(world, kind):
         add_memory(c, world["a"], kind=kind, trust="external")
 
 
+# ------------------------------------------------------------------ the whiteboard and the records of work
+
+def test_same_request_makes_one_card(world):
+    with session(world["app"], world["a"]["tenant"]) as c, pytest.raises(errors.UniqueViolation):
+        add_card(c, world["a"], "seed")
+
+
+def test_a_card_is_done_only_when_checked_and_delivered(world):
+    a = world["a"]
+    yes, no = '[{"text": "5 rows", "done": true}]', '[{"text": "5 rows", "done": true}, {"text": "sources"}]'
+    done = "UPDATE cards SET status = 'done', done_when = %s, delivered_at = %s WHERE id = %s"
+    for items, delivered in ((no, "now"), (yes, None)):
+        with session(world["app"], a["tenant"]) as c, pytest.raises(errors.CheckViolation, match="done_means_delivered"):
+            c.execute(done, (items, delivered, a["card"]))
+    with session(world["app"], a["tenant"]) as c:
+        assert c.execute(done, (yes, "now", a["card"])).rowcount == 1
+
+
+def test_work_cannot_point_at_another_tenant(world):
+    a, b = world["a"], world["b"]
+    for kw in ({"owner_id": b["agent"]}, {"goal_id": b["goal"]}):
+        with session(world["app"], a["tenant"]) as c, pytest.raises(errors.ForeignKeyViolation):
+            add_card(c, a, "x", **kw)
+    with session(world["app"], a["tenant"]) as c, pytest.raises(errors.ForeignKeyViolation):
+        c.execute("INSERT INTO agent_permissions (tenant_id, agent_id, app, level) VALUES (%s, %s, 'slack', 'write')",
+                  (a["tenant"], b["agent"]))
+
+
+def test_a_finished_action_cannot_be_reopened(world):
+    a = world["a"]
+    with session(world["app"], a["tenant"]) as c:
+        c.execute("UPDATE ledger SET status = 'unknown' WHERE id = %s", (a["action"],))
+        c.execute("UPDATE ledger SET status = 'succeeded', external_id = 'm1' WHERE id = %s", (a["action"],))
+        with pytest.raises(errors.RaiseException, match="already succeeded"):
+            c.execute("UPDATE ledger SET status = 'started' WHERE id = %s", (a["action"],))
+
+
+@pytest.mark.parametrize("tamper", ["UPDATE audit_log SET reason = 'x' WHERE seq = 2", "DELETE FROM audit_log WHERE seq = 2",
+                                    "DELETE FROM audit_log WHERE seq = 1"])
+def test_audit_log_notices_tampering(world, tamper):
+    a = world["a"]
+    with session(world["owner"], a["tenant"]) as c:  # the owner: the app role can't even try
+        for action in ("one", "two"):
+            add_audit(c, a, action)
+        assert one(c, "SELECT count(*) FROM audit_log WHERE tenant_id = app.current_tenant()") == 3
+        assert one(c, "SELECT app.audit_broken_at()") is None
+        c.execute("SET LOCAL timezone = 'Asia/Kolkata'")  # the hash must not depend on who is looking
+        assert one(c, "SELECT app.audit_broken_at()") is None
+        c.execute(tamper + " AND tenant_id = app.current_tenant()")
+        assert one(c, "SELECT app.audit_broken_at()") in (1, 2, 3)
+
+
+def test_audit_numbers_and_times_cannot_be_forged(world):
+    a = world["a"]
+    with session(world["app"], a["tenant"]) as c:
+        c.execute("INSERT INTO audit_log (tenant_id, seq, actor, action, decision, created_at, prev_hash, hash)"
+                  " VALUES (%s, 99, 'agent:x', 'y', 'allowed', '2020-01-01', 'z', 'z')", (a["tenant"],))
+        assert c.execute("SELECT seq, created_at > '2026-01-01', app.audit_broken_at() FROM audit_log ORDER BY seq DESC LIMIT 1"
+                         ).fetchone() == (2, True, None)
+
+
 # ------------------------------------------------------------------ forgetting
 
 def test_privacy_role_forgets_everything_attached_but_only_its_tenant(world):
@@ -307,6 +424,35 @@ def test_forgetting_the_newer_memory_keeps_the_older_one(world):
         c.execute("SET LOCAL ROLE app_privacy")
         c.execute("DELETE FROM memories WHERE id = %s", (new,))
         assert c.execute("SELECT status, superseded_by FROM memories WHERE id = %s", (old,)).fetchone() == ("superseded", None)
+
+
+# ------------------------------------------------------------------ chats and runs (0010)
+
+def test_the_dispatcher_sees_ids_of_open_runs_and_nothing_else(world):
+    a, b = world["a"], world["b"]
+    with session(world["app"], role="app_dispatch") as c:
+        assert {a["run"], b["run"]} <= {r[0] for r in c.execute("SELECT id FROM runs").fetchall()}
+    for query in ("SELECT task FROM runs", "SELECT title FROM runs", "UPDATE runs SET status = 'done'",
+                  "SELECT text FROM messages", "SELECT output FROM run_steps", "SELECT name FROM tenants"):
+        with session(world["app"], role="app_dispatch") as c, pytest.raises(errors.InsufficientPrivilege):
+            c.execute(query)
+    with session(world["app"], a["tenant"]) as c:  # without that role, only your own
+        assert [r[0] for r in c.execute("SELECT id FROM runs").fetchall()] == [a["run"]]
+
+
+def test_chats_are_not_shared(world):
+    a, b = world["a"], world["b"]
+    with session(world["app"], a["tenant"]) as c:
+        c.execute("INSERT INTO agents (tenant_id, name, role) VALUES (%s, 'Riya', 'Product manager')", (a["tenant"],))
+        riya = one(c, "SELECT id FROM agents WHERE name = 'Riya'")
+        with pytest.raises(errors.ForeignKeyViolation):  # another agent in this agent's chat
+            add_run(c, {**a, "agent": riya}, "mixed", "chat", a["session"])
+    with session(world["app"], a["tenant"]) as c, pytest.raises(errors.ForeignKeyViolation):
+        add_run(c, a, "other company", "chat", b["session"])
+    with session(world["app"], a["tenant"]) as c, pytest.raises(errors.UniqueViolation):  # one open chat each
+        c.execute("INSERT INTO sessions (tenant_id, agent_id, user_id) VALUES (%s, %s, %s)", (a["tenant"], a["agent"], a["user"]))
+    with session(world["app"], a["tenant"]) as c, pytest.raises(errors.UniqueViolation):  # the same request twice
+        add_run(c, a, "seed")
 
 
 # ------------------------------------------------------------------ search and migrations
@@ -339,3 +485,7 @@ def test_migrations_run_once_and_cannot_be_edited(world):
 #     write policy changed to CHECK (true)   -> 11 failed
 #     app_user allowed to UPDATE episodes... -> 4 failed
 #   Not covered: Neon and RDS, connection poolers, agent/user/team scope filtering (Phase 2).
+#
+# 2026-12-28  Migration 0009 (goals, cards, messages, ledger, usage, web calls, permissions, audit log): 99 passed in 5.7 s.
+#   The same card twice, a card in another company's goal and an edited audit row are all refused.
+#   Not covered: rows missing at the very end of the audit log can't be noticed.

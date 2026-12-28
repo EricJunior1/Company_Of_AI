@@ -32,7 +32,7 @@ A web app where a founder runs a company of AI agents in a live 3D office. Each 
 | `shared/` | JSON Schema | Event and message contracts, generated into each language |
 | `db/` | SQL | Numbered migrations + RLS |
 | `infra/` | Terraform, Docker, Blender Python | Local compose, AWS, k6 load tests; `infra/blender/` builds and bakes the 3D office into `client/public/models/office.glb` |
-| `infra/workers/` | Python | Temporal workers for scheduled jobs: reflect, standup, usage |
+| `infra/workers/` | Python | The Temporal worker that runs every agent, one workflow per run. Later also scheduled jobs: reflect, standup, usage |
 | `infra/e2b/` | Python | E2B template for agent computers (`template.py`: desktop + Playwright + Chromium, 2 vCPU / 2 GiB) and the browser scripts baked into it |
 | `docs/` | Markdown | SPECS.md, ADRs, benchmark results |
 | `.github/` | YAML | CI for pull requests. `compose.yaml` at the root runs the whole app with `docker compose up` |
@@ -96,5 +96,8 @@ Fill this in as each part is scaffolded.
   `docker run --rm -v "${PWD}\server:/work" -v ai-company-cargo:/usr/local/cargo/registry -w /work -e CARGO_TARGET_DIR=/work/target-linux rust:1-bookworm cargo test -p sandbox`
   (add `--env-file .env` and `-- --ignored live_` for the real-E2B test).
 - Gateway: how to run, test and change its SQL is in `server/README.md`.
+- Policy server (holds the search and app keys, every tool call goes through it): how to run and test is in `server/README.md`. Its tests use fake providers and are free.
+- Agent runs (Temporal and the worker): `docker compose -f infra/docker-compose.yml up -d --wait` also starts Temporal (its page: http://localhost:8233). Then `cd infra/workers; uv run worker.py`, and `uv run practice.py` gives 3 agents free practice work. Tests (free): `uv run pytest`, many at once: `uv run load.py 1000`. How it works: `infra/workers/README.md`. The side panel is `client/src/modules/activity/`, its contract `shared/activity.schema.json`.
+- Agent tools: who has which is in `shared/tools.json`, how they work in `agent/agents/tools/README.md`. Free tests: `cd agent/agents/test; uv run pytest test_tools.py`. `search_live.py` costs money, ask first.
 - Rebuild the E2B template: `cd agent/agents/test; uv run python ../../../infra/e2b/template.py`
 

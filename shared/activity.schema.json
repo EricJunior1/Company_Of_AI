@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "activity.schema.json",
+  "title": "Activity",
+  "description": "What the side panel shows. The web app sends these as server-sent events from GET /api/activity?agent=<slug>[&session=<id>]: first one `snapshot`, then a `run` or `step` for every row that changed, and `agents` when someone starts or stops working. A later event replaces the earlier one with the same id, so receiving one twice does no harm. Tables: db/0010_runs.sql.",
+  "$defs": {
+    "RunStatus": { "enum": ["queued", "running", "waiting", "done", "failed", "stopped"] },
+    "StepStatus": { "enum": ["queued", "running", "done", "failed", "stopped"] },
+    "Session": {
+      "type": "object",
+      "required": ["id", "title", "createdAt", "open"],
+      "properties": {
+        "id": { "type": "string", "format": "uuid" },
+        "title": { "type": "string" },
+        "createdAt": { "type": "number", "description": "All times are milliseconds since 1970" },
+        "open": { "type": "boolean", "description": "false: a newer chat took its place" }
+      }
+    },
+    "Run": {
+      "type": "object",
+      "required": ["id", "sessionId", "kind", "title", "task", "status", "result", "tokensIn", "tokensOut", "usd", "stopping", "createdAt", "startedAt", "endedAt"],
+      "properties": {
+        "id": { "type": "string", "format": "uuid" },
+        "sessionId": { "type": ["string", "null"], "format": "uuid" },
+        "kind": { "enum": ["chat", "background"] },
+        "title": { "type": "string" },
+        "task": { "type": "string", "description": "What was asked" },
+        "status": { "$ref": "#/$defs/RunStatus" },
+        "result": { "type": "string", "description": "The answer, or why it failed" },
+        "tokensIn": { "type": "integer" },
+        "tokensOut": { "type": "integer" },
+        "usd": { "type": "number", "description": "List price" },
+        "stopping": { "type": "boolean" },
+        "createdAt": { "type": "number" },
+        "startedAt": { "type": ["number", "null"] },
+        "endedAt": { "type": ["number", "null"] }
+      }
+    },
+    "Step": {
+      "type": "object",
+      "required": ["runId", "turn", "place", "kind", "title", "tool", "status", "input", "output", "links", "tries", "startedAt", "endedAt"],
+      "properties": {
+        "runId": { "type": "string", "format": "uuid" },
+        "turn": { "type": "integer" },
+        "place": { "type": "integer", "description": "0: what the agent decided. 1, 2, ...: the tools it used at the same time" },
+        "kind": { "enum": ["progress", "tool"] },
+        "title": { "type": "string", "description": "A short summary, never raw model reasoning" },
+        "tool": { "type": ["string", "null"] },
+        "status": { "$ref": "#/$defs/StepStatus" },
+        "input": {},
+        "output": { "type": ["string", "null"], "description": "Cut at 8,000 characters" },
+        "links": { "type": "array", "items": { "type": "object", "properties": { "title": { "type": "string" }, "url": { "type": "string" } } } },
+        "tries": { "type": "integer", "description": "More than 1: the worker crashed or the step failed, and it was done again" },
+        "startedAt": { "type": ["number", "null"] },
+        "endedAt": { "type": ["number", "null"] }
+      }
+    },
+    "Snapshot": {
+      "type": "object",
+      "required": ["sessions", "runs", "steps", "agents"],
+      "properties": {
+        "sessions": { "type": "array", "items": { "$ref": "#/$defs/Session" } },
+        "runs": { "type": "array", "items": { "$ref": "#/$defs/Run" } },
+        "steps": { "type": "array", "items": { "$ref": "#/$defs/Step" } },
+        "agents": { "$ref": "#/$defs/Agents" }
+      }
+    },
+    "Agents": { "type": "array", "items": { "type": "string" }, "description": "The agents at work right now, by slug" }
+  }
+}

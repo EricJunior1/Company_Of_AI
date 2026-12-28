@@ -1,0 +1,20 @@
+[project]
+name = "workers"
+version = "0.1.0"
+description = "Runs the agents' work on Temporal, so a crash or a restart loses nothing."
+requires-python = ">=3.12"
+license = "Apache-2.0"
+dependencies = [
+    "psycopg[binary,pool]>=3.2",
+    "python-dotenv>=1.2.4",
+    "temporalio>=1.38",
+]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 120

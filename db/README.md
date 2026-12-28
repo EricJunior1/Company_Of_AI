@@ -3,7 +3,10 @@
 Postgres 18 + pgvector. Plain SQL migrations, numbered (`0001_init.sql`, ...).
 
 - Every table has `tenant_id`; row-level security on every table. The `auth` schema is the one exception.
-- `events` and `usage` partitioned by day.
+- Work lives in `0009_work.sql`: goals, cards, messages, the ledger, `usage` (money), `web_calls` (every search and page) and `audit_log`.
+- Chats and runs live in `0010_runs.sql`: `sessions`, `runs`, `run_steps`. Changes are announced with NOTIFY (`activity` for the side panel, `dispatch` for the worker), ids only.
+- `app_dispatch` is the only role that sees across tenants: ids of unfinished runs, nothing else.
+- Not done yet: `events` and `usage` partitioned by day.
 
 Start the database and apply migrations (needs `DATABASE_URL`, `APP_DATABASE_URL` and `AUTH_DATABASE_URL`, see `.env.example`):
 

@@ -1,0 +1,22 @@
+/* A thin line joins the steps of a run. */
+.step:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  top: 2.125rem;
+  bottom: -0.25rem;
+  left: 0.8125rem;
+  width: 1px;
+  background: #d4d4d4;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .atWork {
+    animation: glow 1.6s ease-in-out infinite;
+  }
+}
+
+@keyframes glow {
+  50% {
+    opacity: 0.35;
+  }
+}

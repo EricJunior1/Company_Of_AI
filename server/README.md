@@ -3,7 +3,7 @@
 Rust (axum + tokio), only for the parts that are always on and security-critical. One Cargo workspace, one binary per service.
 
 - `gateway`: the front door for the browser. Checks the login token, then reads the database as that user's tenant. Next: one WebSocket per office.
-- `policy` (not built yet): every agent tool call passes here. Cedar rules, approvals, secret injection, egress allowlist.
+- `policy`: every agent tool call passes here. It holds the keys and checks permission, blocked sites and budget. Reading only for now; approvals and Cedar rules come later.
 - `sandbox`: lease, pause, resume and kill agent computers (E2B).
 
 Keep this small. Product logic belongs in `agent/` (Python) or `client/` (TypeScript).
@@ -16,6 +16,34 @@ Keep this small. Product logic belongs in `agent/` (Python) or `client/` (TypeSc
 4. `db.rs` opens a transaction as that user's tenant, so Postgres hides everyone else's rows.
 
 Start reading at `gateway/src/lib.rs`.
+
+## Policy: what happens to a tool call
+
+1. The agent runtime sends `POST /v1/call` with `POLICY_TOKEN` (contract: `shared/policy.schema.json`).
+2. `rules.rs` decides: is the tool on the list (`shared/tools.json`), is it for this role, did the founder allow the app?
+3. `db.rs` checks the budget and counts the most the call can cost, before it runs. Refusals are written down too.
+4. `web.rs` or `apps.rs` makes the call with our keys.
+5. `db.rs` saves the real cost and the exact address of every page that came back (`web_calls`).
+
+The same `call_id` twice gives the saved search, not a second bill. Start reading at `policy/src/lib.rs`.
+
+Run on http://localhost:8090 (needs `POLICY_TOKEN` and the search keys in `.env`):
+
+```
+docker compose --env-file .env -f infra/docker-compose.yml up policy
+```
+
+Test, with fake providers, so it is free. It needs a migrated test database, made once:
+
+```
+docker exec ai-company-db psql -U postgres -c "CREATE DATABASE ai_company_policy_test"
+$env:DATABASE_URL="postgresql://postgres:localdev@127.0.0.1:5434/ai_company_policy_test"; $env:APP_DATABASE_URL="postgresql://app_user:localapp@127.0.0.1:5434/ai_company_policy_test"; uv run db/migrate.py; Remove-Item Env:DATABASE_URL, Env:APP_DATABASE_URL
+docker run --rm -v "${PWD}:/repo" -v ai-company-cargo:/usr/local/cargo/registry -w /repo/server -e CARGO_TARGET_DIR=/repo/server/target-linux -e SQLX_OFFLINE=true -e TEST_DATABASE_URL=postgresql://postgres:localdev@host.docker.internal:5434/ai_company_policy_test -e APP_DATABASE_URL=postgresql://app_user:localapp@host.docker.internal:5434/ai_company_policy_test rust:1-bookworm cargo test -p policy
+```
+
+(`SQLX_OFFLINE=true` because sqlx would otherwise pick up `DATABASE_URL` from `.env`, which a container can't reach.)
+
+To refresh `.sqlx/` for policy, use that last command without `SQLX_OFFLINE`, with `-e SQLX_OFFLINE_DIR=/repo/server/.sqlx -e DATABASE_URL=<the test database, as postgres>` and `cargo build -p policy` after touching `policy/src/lib.rs`.
 
 ## Commands
 
