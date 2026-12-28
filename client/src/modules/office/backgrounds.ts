@@ -8,6 +8,7 @@ export const BACKGROUNDS = [
   { id: "lake", name: "Lake" },
   { id: "dunes", name: "Dunes" },
   { id: "aurora", name: "Aurora" },
+  { id: "sea-glass", name: "Sea Glass" },
 ] as const;
 
 export const backgroundImage = (i: number) =>
