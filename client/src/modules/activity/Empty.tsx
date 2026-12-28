@@ -1,11 +1,11 @@
 // What the panel shows when there is nothing yet, with one button to change that.
 import { useState } from "react";
 import { toast } from "sonner";
-import type { AgentLook } from "@/modules/office/agents";
+import type { Teammate } from "@/modules/office/agents";
 import { Mailbox, Ufo } from "./EmptyArt";
 
 /** "the manager", "the GTM lead" */
-const roleOf = ({ job }: AgentLook) =>
+const roleOf = ({ job }: Teammate) =>
   job === "GTM" ? "the GTM lead" : `the ${job.toLowerCase()}`;
 
 export function Empty({
@@ -13,10 +13,11 @@ export function Empty({
   place,
   onSent,
 }: {
-  who: AgentLook;
+  who: Teammate;
   /** "agent": never had any work. "chat": a new chat. "old": an earlier chat without a word in it */
   place: "agent" | "chat" | "old";
-  onSent: () => void;
+  /** left out: this agent can't get messages yet, so there is no button */
+  onSent?: () => void;
 }) {
   const [busy, setBusy] = useState(false);
   const role = roleOf(who);
@@ -32,7 +33,7 @@ export function Empty({
       }),
     }).catch(() => null);
     setBusy(false);
-    if (res?.ok) onSent();
+    if (res?.ok) onSent?.();
     else toast.error("Couldn't send it. Try again.");
   };
 
@@ -50,7 +51,7 @@ export function Empty({
             ? "Nothing in this chat yet"
             : "Nothing was said in this chat"}
       </h3>
-      {place !== "old" && (
+      {onSent && place !== "old" && (
         <>
           <p className="mt-1 max-w-64 text-[13px] leading-relaxed text-pretty text-neutral-600">
             Message {role} to see every step and your chat history here.

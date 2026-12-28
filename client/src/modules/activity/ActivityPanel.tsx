@@ -2,14 +2,14 @@
 
 // The side panel: everything one agent does, live. You talk to agents in the office; this shows, and stops.
 // It slides over the page: the office never changes size.
-import { Plus, X } from "lucide-react";
-import Image from "next/image";
+import { MessageCircle, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Dropdown } from "@/modules/agent/Dropdown";
 import { useAgentSettings } from "@/modules/agent/useAgentSettings";
+import { SOON, type Teammate } from "@/modules/office/agents";
 import { useFullView } from "@/modules/shell/store";
-import styles from "./activity.module.css";
+import { AgentRow } from "./AgentRow";
 import { Empty } from "./Empty";
 import { RunStory } from "./RunStory";
 import { useActivityPanel } from "./store";
@@ -18,8 +18,6 @@ import type { Session } from "./types";
 import { useActivity } from "./useActivity";
 
 const SLIDE_MS = 300;
-const iconButton =
-  "grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg text-neutral-600 outline-none transition-colors hover:bg-neutral-100 hover:text-neutral-900 focus-visible:ring-2 focus-visible:ring-neutral-900";
 
 export default function ActivityPanel() {
   const { open: wanted, close } = useActivityPanel();
@@ -66,6 +64,9 @@ function Content() {
   );
   const { team } = useAgentSettings(); // with the names the user gave them
   const who = team.find((a) => a.id === agent) ?? team[0];
+  // Dev, Maya and Simran can't work yet: choosing one shows an empty mailbox and asks the server nothing
+  const [soon, setSoon] = useState<Teammate | null>(null);
+  const chosen = soon?.id ?? agent;
 
   const newChat = async () => {
     const res = await fetch("/api/sessions", {
@@ -92,47 +93,18 @@ function Content() {
         </button>
       </header>
 
-      <div className="grid grid-cols-4 gap-1 border-b border-neutral-300 px-3 pb-3">
-        {team.map((a) => (
-          <button
-            key={a.id}
-            type="button"
-            aria-pressed={a.id === agent}
-            title={`${a.name}, ${a.job}`}
-            onClick={() => look(a.id)}
-            className="flex cursor-pointer flex-col items-center gap-1 rounded-xl border border-transparent py-2 outline-none transition-colors hover:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-neutral-900 aria-pressed:border-neutral-300 aria-pressed:bg-neutral-100"
-          >
-            <span className="relative">
-              <span
-                className="block size-10 overflow-hidden rounded-full"
-                style={{ backgroundColor: `${a.color}38` }}
-              >
-                <Image
-                  src={`/agents/${a.id}.webp`}
-                  alt=""
-                  width={160}
-                  height={160}
-                  unoptimized
-                  className="size-full object-contain"
-                />
-              </span>
-              {atWork.includes(a.id) && (
-                <span className="absolute -right-0.5 bottom-0 grid size-3 place-items-center rounded-full bg-white">
-                  <span
-                    className={`size-2 rounded-full bg-emerald-600 ${styles.atWork}`}
-                  />
-                  <span className="sr-only">Working</span>
-                </span>
-              )}
-            </span>
-            <span className="max-w-full truncate text-xs font-medium text-neutral-900">
-              {a.name}
-            </span>
-          </button>
-        ))}
-      </div>
+      <AgentRow
+        agents={[...team, ...SOON]}
+        chosen={chosen}
+        atWork={atWork}
+        onChoose={(a) => {
+          const ready = team.find((t) => t.id === a.id);
+          setSoon(ready ? null : a);
+          if (ready) look(ready.id);
+        }}
+      />
 
-      {sessions.length > 0 && (
+      {!soon && sessions.length > 0 && (
         <div className="flex items-center gap-2 border-b border-neutral-300 px-3 py-2">
           <Dropdown
             id="activity-chat"
@@ -148,9 +120,9 @@ function Content() {
             aria-label="New chat"
             title="New chat"
             onClick={newChat}
-            className={iconButton}
+            className="h-9 shrink-0 cursor-pointer rounded-xl border border-neutral-300 bg-white px-3 text-[13px] font-medium text-neutral-900 outline-none transition-colors hover:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-neutral-900"
           >
-            <Plus className="size-4" aria-hidden="true" />
+            New
           </button>
         </div>
       )}
@@ -162,7 +134,8 @@ function Content() {
       )}
 
       <div className="min-h-0 flex-1 overflow-y-auto pr-2 pl-4 [scrollbar-gutter:stable]">
-        {ready && !story.runs.length && (
+        {soon && <Empty key={soon.id} who={soon} place="agent" />}
+        {!soon && ready && !story.runs.length && (
           <Empty
             key={`${agent}:${session}`}
             who={who}
@@ -170,7 +143,7 @@ function Content() {
             onSent={reload}
           />
         )}
-        <ul>
+        <ul hidden={soon !== null}>
           {story.runs.map((run, i) => (
             <RunStory
               key={run.id}
@@ -194,5 +167,11 @@ const DAY = new Intl.DateTimeFormat("en-IN", {
 const asOption = ({ id, title, createdAt, open }: Session) => ({
   id,
   name: title,
+  icon: (
+    <MessageCircle
+      className="size-4 shrink-0 text-neutral-600"
+      aria-hidden="true"
+    />
+  ),
   note: open ? "Now" : DAY.format(createdAt),
 });
