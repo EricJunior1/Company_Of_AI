@@ -25,7 +25,7 @@ export async function POST(request: Request) {
   } catch (error) {
     // AK001: the database starts no run for a revoked agent
     if ((error as { code?: string }).code !== "AK001") throw error;
-    return new Response("this agent is switched off", { status: 409 });
+    return new Response("this agent is laid off", { status: 409 });
   }
   return new Response(null, { status: 204 });
 }

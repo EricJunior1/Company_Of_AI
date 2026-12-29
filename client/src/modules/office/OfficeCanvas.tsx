@@ -14,7 +14,7 @@ import { useAgentSettings } from "@/modules/agent/useAgentSettings";
 import { useFullView } from "@/modules/shell/store";
 import { useOfficeDialog } from "@/modules/vault/store";
 import { Agent } from "./Agent";
-import type { AgentId, AgentLook } from "./agents";
+import { type AgentId, type AgentLook, MANAGER } from "./agents";
 import { type BackgroundId, backgroundImage } from "./backgrounds";
 import { Camera, type ZoomTo } from "./Camera";
 import { DecorDialog } from "./DecorDialog";
@@ -112,9 +112,9 @@ export default function OfficeCanvas({
   const [called, setCalled] = useState<{ id: AgentId; n: number } | null>(null);
   const calls = useRef(0);
   const [opened, setOpened] = useState<AgentId | null>(null); // whose sheet is out
-  const { team, loaded, settingsOf, save, isRevoked, revoke } =
-    useAgentSettings();
-  const openedAgent = team.find((a) => a.id === opened);
+  const { team, state, settingsOf, save, layOff, hire } = useAgentSettings();
+  const inOffice = team.filter((a) => !a.laidOff);
+  const openedAgent = inOffice.find((a) => a.id === opened);
   const [showStats, setShowStats] = useState(false);
   const [blockout, setBlockout] = useState(false); // ?blockout shows the old code-built room
 
@@ -169,7 +169,7 @@ export default function OfficeCanvas({
   const openSheet = (id: AgentId) => {
     setSelected(null);
     setDecor(null);
-    if (loaded) setOpened(id);
+    if (state === "loaded") setOpened(id);
   };
   /** An agent was clicked: it answers with its gesture and its sheet opens, unless we are dragging the room. */
   const greet = (id: AgentId) => {
@@ -254,7 +254,8 @@ export default function OfficeCanvas({
               <>
                 <OfficeModel onSelect={select} labels={!decor} />
                 <OfficeDecor picked={decor} onPick={pick} />
-                {team.map((look) => (
+                {/* not before we know who was laid off */}
+                {(state === "loading" ? [] : inOffice).map((look) => (
                   <Agent
                     key={look.id}
                     look={look}
@@ -264,9 +265,13 @@ export default function OfficeCanvas({
                 ))}
               </>
             ) : (
-              <MeetingModel onSelect={select} team={team} onGreet={greet} />
+              <MeetingModel onSelect={select} team={inOffice} onGreet={greet} />
             )}
-            <Shown onReady={onReady} />
+            {state === "loading" ? (
+              <Waiting onReady={onReady} />
+            ) : (
+              <Shown onReady={onReady} />
+            )}
           </Suspense>
         )}
 
@@ -284,8 +289,9 @@ export default function OfficeCanvas({
 
       <RoomCards room={room} onRoom={go} />
       <ViewControls
-        agents={team}
+        team={team}
         onAgent={callAgent}
+        onHire={({ id }) => hire(id)}
         name={ROOMS[room].name}
         angle={angle}
         full={full}
@@ -317,8 +323,15 @@ export default function OfficeCanvas({
           agent={openedAgent}
           saved={settingsOf(openedAgent.id)}
           onSave={(settings) => save(openedAgent.id, settings)}
-          revoked={isRevoked(openedAgent.id)}
-          onRevoke={(off) => revoke(openedAgent.id, off)}
+          onLayOff={
+            openedAgent.id === MANAGER
+              ? undefined
+              : async () => {
+                  const ok = await layOff(openedAgent.id);
+                  if (ok) setOpened(null); // or it would open again when they are hired
+                  return ok;
+                }
+          }
           onClose={() => setOpened(null)}
         />
       )}

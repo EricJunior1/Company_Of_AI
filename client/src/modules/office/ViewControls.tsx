@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
 import { AgentFaces, TeamList } from "./AgentFaces";
-import type { AgentLook } from "./agents";
+import type { AgentLook, Hired } from "./agents";
 import { BackgroundList } from "./BackgroundList";
 import type { BackgroundId } from "./backgrounds";
 import type { ZoomTo } from "./Camera";
@@ -22,8 +22,9 @@ import { useUpload } from "./upload";
 /** The floating bar under the office. Closed it is only full view, zoom and background; the arrow slides
  *  out the rest: the team, the room we are in, from which side, moving and decor. */
 export default function ViewControls({
-  agents,
+  team,
   onAgent,
+  onHire,
   name,
   angle,
   full,
@@ -37,8 +38,10 @@ export default function ViewControls({
   decor,
   onDecor,
 }: {
-  agents: AgentLook[];
+  team: Hired[];
   onAgent: (agent: AgentLook) => void;
+  /** someone who was laid off comes back */
+  onHire: (agent: AgentLook) => void;
   /** of the room */
   name: string;
   angle: number;
@@ -84,11 +87,12 @@ export default function ViewControls({
         {popup === "team" && (
           <Popup title="Your team" className="left-0 w-120">
             <TeamList
-              agents={agents}
+              team={team}
               onAgent={(agent) => {
                 setPopup(null);
                 onAgent(agent);
               }}
+              onHire={onHire}
             />
           </Popup>
         )}
@@ -140,7 +144,10 @@ export default function ViewControls({
                 View all
               </button>
               {/* the others are behind "View all" */}
-              <AgentFaces agents={agents.slice(0, 3)} onAgent={onAgent} />
+              <AgentFaces
+                agents={team.filter((a) => !a.laidOff).slice(0, 3)}
+                onAgent={onAgent}
+              />
               <Line />
               {/* a small window has no space for the name; the RoomCards show it too */}
               <span className="flex items-center text-sm font-medium whitespace-nowrap text-neutral-900 max-[1300px]:hidden">

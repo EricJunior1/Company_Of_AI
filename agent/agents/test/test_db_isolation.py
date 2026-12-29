@@ -578,6 +578,30 @@ def test_a_revoked_agent_stops_and_can_not_start(world):
         assert add_run(c, a, "again")
 
 
+def test_a_layoff_cancels_the_open_cards_of_that_agent_only(world):
+    a = world["a"]
+    with session(world["app"], a["tenant"]) as c:
+        colleague = one(c, "INSERT INTO agents (tenant_id, name, role) VALUES (%s, 'Sara', 'gtm') RETURNING id", (a["tenant"],))
+        add = ("INSERT INTO cards (tenant_id, title, owner_id, status, claimed_by, lease_until, idempotency_key)"
+               " VALUES (%s, 'x', %s, %s, %s, CASE WHEN %s THEN now() END, %s) RETURNING id")
+        card = lambda owner, status, claim=None: one(  # noqa: E731
+            c, add, (a["tenant"], owner, status, claim, claim is not None, f"{owner}{status}"))
+        ready, busy, failed = card(colleague, "ready"), card(colleague, "in_progress", "run"), card(colleague, "failed")
+        others = card(a["agent"], "ready")
+        c.execute("UPDATE agents SET revoked_at = now() WHERE id = %s", (colleague,))
+        status = "SELECT status || coalesce(claimed_by, '') FROM cards WHERE id = %s"
+        assert [one(c, status, (x,)) for x in (ready, busy, failed, others)] == ["cancelled", "cancelled", "failed", "ready"]
+        assert one(c, "SELECT count(*) FROM card_events WHERE agent_id = %s", (colleague,)) == 2
+
+
+def test_the_manager_can_not_be_laid_off(world):
+    a = world["a"]
+    with session(world["app"], a["tenant"]) as c:
+        boss = one(c, "INSERT INTO agents (tenant_id, name, role) VALUES (%s, 'Rox', 'Manager') RETURNING id", (a["tenant"],))
+        with pytest.raises(psycopg.errors.CheckViolation, match="manager_stays"):
+            c.execute("UPDATE agents SET revoked_at = now() WHERE id = %s", (boss,))
+
+
 # ------------------------------------------------------------------ search and migrations
 
 def test_vector_and_keyword_search_work_as_the_app(world):

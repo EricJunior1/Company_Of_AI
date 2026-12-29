@@ -16,7 +16,7 @@ export function Empty({
   who: Teammate;
   /** "agent": never had any work. "chat": a new chat. "old": an earlier chat without a word in it */
   place: "agent" | "chat" | "old";
-  /** left out: this agent can't get messages yet, so there is no button */
+  /** left out: this agent can't get messages, so there is no button */
   onSent?: () => void;
 }) {
   const [busy, setBusy] = useState(false);
@@ -36,7 +36,7 @@ export function Empty({
     if (res?.ok) onSent?.();
     else if (res?.status === 409)
       toast.error(
-        `${who.name} is switched off. Click them in the office to switch them on.`,
+        `${who.name} is laid off. Hire them again under View all in the office.`,
       );
     else toast.error("Couldn't send it. Try again.");
   };

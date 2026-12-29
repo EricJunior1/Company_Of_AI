@@ -1,4 +1,4 @@
-// GET: the agents this company has changed. PUT: save one of them. PATCH { id, revoked }: switch one off or on.
+// GET: the agents this company has changed. PUT: save one of them. PATCH { id, revoked }: lay one off or hire them again.
 import { headers } from "next/headers";
 import {
   cleanName,
@@ -8,7 +8,7 @@ import {
 } from "@/modules/agent/options";
 import { loadAgents, revokeAgent, saveAgent } from "@/modules/agent/server";
 import { auth } from "@/modules/auth/server";
-import { AGENTS } from "@/modules/office/agents";
+import { AGENTS, MANAGER } from "@/modules/office/agents";
 
 /** The tenant comes from the login session only, never from the request. */
 async function tenant() {
@@ -52,6 +52,8 @@ export async function PATCH(request: Request) {
   const id = AGENTS.find((a) => a.id === body?.id)?.id;
   if (!id || typeof body.revoked !== "boolean")
     return new Response("invalid request", { status: 400 });
+  if (id === MANAGER && body.revoked)
+    return new Response("the manager always stays", { status: 400 });
 
   await revokeAgent(tenantId, id, body.revoked);
   return new Response(null, { status: 204 });

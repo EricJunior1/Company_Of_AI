@@ -4,6 +4,9 @@ import type { ArmPose, ArmSize, Point } from "./arm";
 
 export type AgentId = "rox" | "riya" | "sara" | "karan";
 
+/** The first agent and the front door: can't be laid off (the database refuses it too). */
+export const MANAGER: AgentId = "rox";
+
 /** One moment of a gesture. Everything left out stays as it is at rest. */
 export type Moment = {
   left?: ArmPose;
@@ -46,6 +49,9 @@ export type AgentLook = Teammate & {
   /** clicking again plays the next one */
   gestures: Gesture[];
 };
+
+/** Someone we have hired once: in the office now, or laid off. */
+export type Hired = AgentLook & { laidOff: boolean };
 
 const wave = (t: number, perSecond: number) =>
   Math.sin(t * perSecond * Math.PI * 2);

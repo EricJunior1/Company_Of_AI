@@ -1,5 +1,5 @@
 import Image from "next/image";
-import { type AgentLook, SOON, type Teammate } from "./agents";
+import { type AgentLook, type Hired, SOON, type Teammate } from "./agents";
 
 /** The faces in the bottom bar. The pictures come from infra/blender/build_agents.py. */
 export function AgentFaces({
@@ -27,54 +27,69 @@ export function AgentFaces({
   );
 }
 
-/** The whole team, opened with "View all": first who works in the office, then who is coming. */
+/** The whole team, opened with "View all": who works in the office, who can be hired again, who is coming. */
 export function TeamList({
-  agents,
+  team,
   onAgent,
+  onHire,
 }: {
-  agents: AgentLook[];
+  team: Hired[];
   onAgent: (agent: AgentLook) => void;
+  onHire: (agent: AgentLook) => void;
 }) {
   return (
     <ul className="grid grid-cols-4 gap-1">
-      {agents.map((agent) => (
+      {team.map((agent) => (
         <li key={agent.id}>
           <button
             type="button"
-            onClick={() => onAgent(agent)}
+            title={agent.laidOff ? `Hire ${agent.name} again` : undefined}
+            onClick={() => (agent.laidOff ? onHire(agent) : onAgent(agent))}
             className={`group cursor-pointer hover:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-neutral-900 ${card}`}
           >
-            <Person agent={agent} />
+            <Person agent={agent} badge={agent.laidOff ? "Hire" : "Active"} />
           </button>
         </li>
       ))}
       {SOON.map((agent) => (
         <li key={agent.id} className={card}>
-          <Person agent={agent} soon />
+          <Person agent={agent} badge="Soon" />
         </li>
       ))}
     </ul>
   );
 }
 
+const BADGES = {
+  Active: "border-emerald-300 bg-emerald-50 text-emerald-800",
+  Hire: "border-neutral-900 bg-neutral-900 text-white",
+  Soon: "border-neutral-300 bg-white text-neutral-600",
+};
+
 const card =
   "flex w-full flex-col items-center rounded-2xl px-1 pt-2 pb-2.5 text-center outline-none transition-colors";
 
-function Person({ agent, soon }: { agent: Teammate; soon?: boolean }) {
+function Person({
+  agent,
+  badge,
+}: {
+  agent: Teammate;
+  badge: keyof typeof BADGES;
+}) {
   return (
     <>
       <span className="relative">
         <span
-          className="block size-18 overflow-hidden rounded-2xl"
+          className={`block size-18 overflow-hidden rounded-2xl transition-[filter,opacity] ${badge === "Hire" ? "opacity-60 grayscale" : ""}`}
           style={{ backgroundColor: `${agent.color}38` }} // the agent's own colour, very light
         >
           <Face agent={agent} />
         </span>
-        {soon && (
-          <span className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 rounded-full border border-neutral-300 bg-white px-2 text-[11px] leading-[18px] font-medium text-neutral-600">
-            Soon
-          </span>
-        )}
+        <span
+          className={`absolute -bottom-1.5 left-1/2 -translate-x-1/2 rounded-full border px-2 text-[11px] leading-[18px] font-medium ${BADGES[badge]}`}
+        >
+          {badge}
+        </span>
       </span>
       <span className="mt-2.5 text-sm font-medium text-neutral-900">
         {agent.name}

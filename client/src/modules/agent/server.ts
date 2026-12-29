@@ -39,7 +39,7 @@ export function saveAgent(tenantId: string, id: AgentId, s: AgentSettings) {
   );
 }
 
-/** Switches one agent off or on again. The database stops its open work too (db/0012_versions_and_revoke.sql). */
+/** Lays one agent off, or hires them again. The database ends their open work too (db/0013_layoff.sql). */
 export function revokeAgent(tenantId: string, id: AgentId, revoked: boolean) {
   const look = AGENTS.find((a) => a.id === id);
   return asTenant(tenantId, (db) =>

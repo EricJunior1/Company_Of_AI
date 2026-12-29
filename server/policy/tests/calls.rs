@@ -368,7 +368,7 @@ async fn every_record_says_which_run_step_and_version() {
 
 #[tokio::test]
 async fn a_revoked_agent_loses_its_tools_in_the_middle_of_a_run() {
-    let office = office("Manager").await;
+    let office = office("GTM").await; // the Manager can't be laid off
     office.fake("/search", tavily(&["https://a.org"])).await;
     let search = async || office.call("search_web", json!({ "query": "topic" })).await;
     assert_eq!(search().await.0, 200);

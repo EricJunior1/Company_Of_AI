@@ -118,15 +118,17 @@ function Content() {
               look(agent, sessions.find((s) => s.id === id)?.open ? null : id)
             }
           />
-          <button
-            type="button"
-            aria-label="New chat"
-            title="New chat"
-            onClick={newChat}
-            className="h-9 shrink-0 cursor-pointer rounded-xl border border-neutral-300 bg-white px-3 text-[13px] font-medium text-neutral-900 outline-none transition-colors hover:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-neutral-900"
-          >
-            New
-          </button>
+          {!who.laidOff && (
+            <button
+              type="button"
+              aria-label="New chat"
+              title="New chat"
+              onClick={newChat}
+              className="h-9 shrink-0 cursor-pointer rounded-xl border border-neutral-300 bg-white px-3 text-[13px] font-medium text-neutral-900 outline-none transition-colors hover:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-neutral-900"
+            >
+              New
+            </button>
+          )}
         </div>
       )}
 
@@ -143,7 +145,7 @@ function Content() {
             key={`${agent}:${session}`}
             who={who}
             place={session ? "old" : sessions.length ? "chat" : "agent"}
-            onSent={reload}
+            onSent={who.laidOff ? undefined : reload}
           />
         )}
         <ul hidden={soon !== null}>

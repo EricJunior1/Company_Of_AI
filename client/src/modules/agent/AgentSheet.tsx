@@ -8,6 +8,7 @@ import { useActivityPanel } from "@/modules/activity/store";
 import type { AgentLook } from "@/modules/office/agents";
 import { OpenAILogo, RoleArt, WorkArt } from "./art";
 import { Dropdown } from "./Dropdown";
+import { LayoffDialog } from "./LayoffDialog";
 import {
   type AgentSettings,
   cleanName,
@@ -24,8 +25,7 @@ export function AgentSheet({
   agent,
   saved,
   onSave,
-  revoked,
-  onRevoke,
+  onLayOff,
   onClose,
 }: {
   agent: AgentLook;
@@ -33,14 +33,13 @@ export function AgentSheet({
   saved: AgentSettings;
   /** resolves to false if it could not be saved */
   onSave: (settings: AgentSettings) => Promise<boolean>;
-  /** switched off: does no work and has no tools */
-  revoked: boolean;
-  onRevoke: (revoked: boolean) => Promise<void>;
+  /** left out for the Manager, who always stays. Resolves to false if it did not work */
+  onLayOff?: () => Promise<boolean>;
   onClose: () => void;
 }) {
   const [form, setForm] = useState(saved);
   const [busy, setBusy] = useState(false);
-  const [switching, setSwitching] = useState(false);
+  const [asking, setAsking] = useState(false); // the layoff dialog is open
   const change = (part: Partial<AgentSettings>) =>
     setForm((f) => ({ ...f, ...part }));
 
@@ -66,12 +65,6 @@ export function AgentSheet({
     setBusy(false);
   };
 
-  const flip = async () => {
-    setSwitching(true);
-    await onRevoke(!revoked);
-    setSwitching(false);
-  };
-
   return (
     <div
       ref={panel}
@@ -80,7 +73,7 @@ export function AgentSheet({
       tabIndex={-1}
       className="absolute inset-y-0 right-0 z-30 flex w-110 max-w-full flex-col border-l border-neutral-300 bg-white shadow-[-12px_0_40px_rgba(0,0,0,0.08)] outline-none transition duration-300 ease-[cubic-bezier(0.3,0.8,0.3,1)] motion-reduce:transition-none starting:translate-x-full"
     >
-      <header className="mx-4 flex items-center gap-3 border-b border-neutral-300 py-3">
+      <header className="mx-4 flex items-center gap-2 border-b border-neutral-300 py-3">
         <span
           className="size-12 shrink-0 overflow-hidden rounded-full"
           style={{ backgroundColor: `${agent.color}38` }}
@@ -100,6 +93,25 @@ export function AgentSheet({
           </h2>
           <p className="truncate text-[13px] text-neutral-600">{agent.job}</p>
         </div>
+        {onLayOff && (
+          <span className="group relative shrink-0">
+            <button
+              type="button"
+              onClick={() => setAsking(true)}
+              aria-describedby="layoff-hint"
+              className={`h-8 cursor-pointer rounded-lg border border-neutral-300 px-2.5 text-[13px] font-medium text-red-600 transition-colors hover:border-red-300 hover:bg-red-50 ${ring}`}
+            >
+              Layoff
+            </button>
+            <span
+              id="layoff-hint"
+              role="tooltip"
+              className="pointer-events-none invisible absolute top-full right-0 z-10 mt-2 w-56 rounded-xl bg-neutral-900 px-3 py-2 text-xs leading-relaxed text-white opacity-0 transition-opacity group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100 motion-reduce:transition-none"
+            >
+              Removes {saved.name} from the office and kills all their tasks.
+            </span>
+          </span>
+        )}
         <button
           type="button"
           onClick={openChat}
@@ -107,7 +119,7 @@ export function AgentSheet({
           title={
             dirty ? "Save your changes first" : `See the chat of ${saved.name}`
           }
-          className={`flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-neutral-300 px-2.5 text-[13px] font-medium text-neutral-900 transition-colors hover:bg-neutral-100 disabled:cursor-default disabled:text-neutral-600 disabled:hover:bg-transparent ${ring}`}
+          className={`flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg bg-neutral-900 px-2.5 text-[13px] font-medium text-white transition-colors hover:bg-neutral-700 focus-visible:ring-offset-2 disabled:cursor-default disabled:bg-neutral-200 disabled:text-neutral-600 ${ring}`}
         >
           <MessageCircle className="size-4" aria-hidden="true" />
           Open chat
@@ -213,27 +225,6 @@ export function AgentSheet({
             </p>
           </div>
         </section>
-
-        <section className="flex items-center gap-4 border-t border-neutral-300 py-3">
-          <div className="min-w-0 flex-1">
-            <h3 className="text-[13px] font-medium text-neutral-900">
-              {revoked ? "Switched off" : "Switched on"}
-            </h3>
-            <p className="mt-0.5 text-[13px] leading-snug text-neutral-600">
-              {revoked
-                ? `${saved.name} does no work and can't use any tool.`
-                : `Switching off stops all work of ${saved.name} and takes away every tool.`}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={flip}
-            disabled={switching}
-            className={`h-9 shrink-0 cursor-pointer rounded-xl border border-neutral-300 px-3.5 text-[13px] font-medium transition-colors hover:bg-neutral-100 disabled:cursor-default disabled:text-neutral-600 ${revoked ? "text-neutral-900" : "text-red-600"} ${ring}`}
-          >
-            {revoked ? "Switch on" : "Switch off"}
-          </button>
-        </section>
       </div>
 
       <footer className="flex justify-end gap-2 border-t border-neutral-300 px-4 py-3">
@@ -258,6 +249,14 @@ export function AgentSheet({
           {dirty ? "Save changes" : "Saved"}
         </button>
       </footer>
+
+      {asking && onLayOff && (
+        <LayoffDialog
+          agent={{ ...agent, name: saved.name }}
+          onLayOff={onLayOff}
+          onClose={() => setAsking(false)}
+        />
+      )}
     </div>
   );
 }
