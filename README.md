@@ -21,6 +21,15 @@ You give your company a goal and a deadline in the evening. The Manager splits i
 
 **It is early.** You can walk around the office and set up your team today. The engine that runs the agents is built, but no real AI model drives it yet, so the agents do not do real work. That is the part we are building now. [See exactly what works](#where-the-project-is).
 
+## Meet the team
+
+<div align="center">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset=".github/images/team-dark.webp">
+<img src=".github/images/team.webp" width="800" alt="The seven furry agents: ROX, Manager. Riya, Product manager. Sara, GTM. Karan, Researcher. Dev, Engineer (SRE). Maya, Customer success. Simran, RevOps and finance.">
+</picture>
+</div>
+
 ## Quick start
 
 You need [Docker](https://docs.docker.com/get-docker/) with Compose 2.24 or newer. No API keys and no `.env` file.
@@ -95,25 +104,20 @@ Pick one, comment on it, and follow [CONTRIBUTING.md](CONTRIBUTING.md). See also
 ## A look inside
 
 <div align="center">
-<img src=".github/images/demo.gif" width="800" alt="A tour of the office: background, furniture, an agent's settings, the plan board and the meeting room">
+<img src=".github/images/demo.gif" width="800" alt="A tour of the office: the agents, backgrounds, furniture, company settings and a team meeting">
 </div>
-
-## Where the project is
-
-| Works today | Not built yet |
-|---|---|
-| Set up your office and log in as its owner | Agents with a real AI model (a practice agent without one runs today) |
-| The 3D office and meeting room | The plan board being written by agents (it shows a sample) |
-| Change furniture and background, saved per company | Voice briefing and the spoken standup |
-| Edit an agent's name, voice, model and instructions | Drafts, sending and approvals |
-| Runs on Temporal: a run that crashes goes on from its last finished step | Agents using memory, the policy server and their own computer |
-| Side panel that shows every step of a run, live | |
-| Policy server that checks each tool call: permission, blocked sites and budget. Web search and reading Gmail and Notion so far | |
-| Memory library, gateway login check and sandbox controller, each with tests | |
 
 ## How it fits together
 
-Every box has code in this repo today. Solid lines are connected, dashed lines are still to come.
+We are building Aikya in three planes, so that the part that does the work can never change the rules it works under.
+
+| Plane | What is in it | |
+|---|---|---|
+| **Control plane**<br>Agents cannot modify it | Identity · Policies · Approvals · Budgets | |
+| **Execution plane** | Temporal · Models · Tools · Sandbox | |
+| **Learning plane** | Traces · Memory · Feedback · Optimization | |
+
+In the picture below, every box has code in this repo today. Solid lines are connected, dashed lines are still to come.
 
 ```mermaid
 flowchart LR
