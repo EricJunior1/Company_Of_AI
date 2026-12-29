@@ -179,4 +179,5 @@ Thank you to everyone who builds Aikya. Merge your first pull request and your f
 <a href="https://github.com/flaviomartil"><img src="https://github.com/flaviomartil.png?size=128" width="64" height="64" alt="flaviomartil" title="flaviomartil"></a>
 <a href="https://github.com/shi1720"><img src="https://github.com/shi1720.png?size=128" width="64" height="64" alt="shi1720" title="shi1720"></a>
 <a href="https://github.com/riya9900"><img src="https://github.com/riya9900.png?size=128" width="64" height="64" alt="riya9900" title="riya9900"></a>
+<a href="https://github.com/imanhaikal"><img src="https://github.com/imanhaikal.png?size=128" width="64" height="64" alt="imanhaikal" title="imanhaikal"></a>
 <!-- contributors:end -->
