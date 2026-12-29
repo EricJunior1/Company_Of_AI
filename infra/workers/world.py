@@ -57,9 +57,11 @@ class Company:
 
 
 class World:
-    def __init__(self, owner_url: str, app_url: str, temporal: str) -> None:
+    def __init__(self, owner_url: str, worker_url: str, temporal: str) -> None:
         self.owner = psycopg.connect(owner_url, autocommit=True, row_factory=dict_row)
-        self.env = {**os.environ, "APP_DATABASE_URL": app_url, "TEMPORAL_ADDRESS": temporal, "TEMPORAL_NAMESPACE": "",
+        # "" and not left out: worker.py would fill them in from .env. So the tests prove it works with its own login
+        others = {"DATABASE_URL": "", "APP_DATABASE_URL": "", "AUTH_DATABASE_URL": ""}
+        self.env = {**os.environ, **others, "WORKER_DATABASE_URL": worker_url, "TEMPORAL_ADDRESS": temporal, "TEMPORAL_NAMESPACE": "",
                     "TEMPORAL_API_KEY": ""}  # fmt: skip
         self.workers: list[subprocess.Popen[bytes]] = []
 
@@ -96,7 +98,7 @@ def wait(until: Callable[[], Any], seconds: float = 40) -> Any:
 
 @contextmanager
 def new_world() -> Iterator[World]:
-    owner, app = os.environ["DATABASE_URL"], os.environ["APP_DATABASE_URL"]
+    owner, worker = os.environ["DATABASE_URL"], os.environ["WORKER_DATABASE_URL"]
     if conninfo_to_dict(owner).get("host") not in ("localhost", "127.0.0.1"):
         sys.exit("These tests create and drop databases: DATABASE_URL must be local.")
     name = f"ai_company_workers_{uuid.uuid4().hex[:8]}"
@@ -108,10 +110,10 @@ def new_world() -> Iterator[World]:
     with psycopg.connect(owner, autocommit=True) as db:
         db.execute(sql.SQL("CREATE DATABASE {}").format(database))
         try:
-            app = make_conninfo(app, dbname=name)
+            worker = make_conninfo(worker, dbname=name)
             owner = make_conninfo(owner, dbname=name)
-            migrate(owner, app)
-            world = World(owner, app, temporal.client.service_client.config.target_host)
+            migrate(owner, worker_url=worker)
+            world = World(owner, worker, temporal.client.service_client.config.target_host)
             try:
                 yield world
             finally:

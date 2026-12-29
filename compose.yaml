@@ -21,6 +21,7 @@ services:
       DATABASE_URL: postgresql://postgres:localdev@db:5432/ai_company
       APP_DATABASE_URL: postgresql://app_user:localapp@db:5432/ai_company
       AUTH_DATABASE_URL: postgresql://auth_user:localauth@db:5432/ai_company
+      WORKER_DATABASE_URL: postgresql://worker_user:localworker@db:5432/ai_company
     volumes:
       - ./db:/work/db:ro
     depends_on:
@@ -73,7 +74,7 @@ services:
     pull_policy: build
     restart: unless-stopped
     environment:
-      APP_DATABASE_URL: postgresql://app_user:localapp@db:5432/ai_company
+      WORKER_DATABASE_URL: postgresql://worker_user:localworker@db:5432/ai_company
       TEMPORAL_ADDRESS: ${TEMPORAL_ADDRESS:-temporal:7233}
       TEMPORAL_NAMESPACE: ${TEMPORAL_NAMESPACE:-default}
       TEMPORAL_API_KEY: ${TEMPORAL_API_KEY:-}

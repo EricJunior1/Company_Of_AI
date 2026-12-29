@@ -25,8 +25,10 @@ impl Default for Settings {
     }
 }
 
-/// What we know about the agent that is asking.
+/// What we know about the agent that is asking. All of it comes from the database, nothing from the request.
 pub struct Agent {
+    /// Its run has begun, has not ended, and nobody asked it to stop.
+    pub working: bool,
     pub role: String,
     /// Its permission for this tool's app: "read", "write", or none.
     pub permission: Option<String>,
@@ -34,6 +36,9 @@ pub struct Agent {
 
 /// `Err` holds the reason, in words the agent can pass on.
 pub fn allowed(tool: &Tool, agent: &Agent, settings: &Settings) -> Result<(), String> {
+    if !agent.working {
+        return Err("this run is not active, so it can't use tools".into());
+    }
     if settings.paused {
         return Err("the founder has paused all agents".into());
     }
@@ -82,7 +87,7 @@ mod tests {
     use crate::tools;
 
     fn ask(tool: &str, role: &str, permission: Option<&str>) -> Result<(), String> {
-        let agent = Agent { role: role.into(), permission: permission.map(Into::into) };
+        let agent = Agent { working: true, role: role.into(), permission: permission.map(Into::into) };
         allowed(&tools::load().unwrap()[tool], &agent, &Settings::default())
     }
 
@@ -112,9 +117,15 @@ mod tests {
 
     #[test]
     fn pause_stops_everything() {
-        let agent = Agent { role: "Manager".into(), permission: None };
+        let agent = Agent { working: true, role: "Manager".into(), permission: None };
         let settings = Settings { paused: true, ..Default::default() };
         assert!(allowed(&tools::load().unwrap()["search_web"], &agent, &settings).is_err());
+    }
+
+    #[test]
+    fn a_run_that_is_over_has_no_tools() {
+        let agent = Agent { working: false, role: "Manager".into(), permission: None };
+        assert!(allowed(&tools::load().unwrap()["search_web"], &agent, &Settings::default()).is_err());
     }
 
     #[test]

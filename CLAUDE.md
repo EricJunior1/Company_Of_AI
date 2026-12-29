@@ -36,6 +36,7 @@ A web app where a founder runs a company of AI agents in a live 3D office. Each 
 | `infra/e2b/` | Python | E2B template for agent computers (`template.py`: desktop + Playwright + Chromium, 2 vCPU / 2 GiB) and the browser scripts baked into it |
 | `docs/` | Markdown | SPECS.md, ADRs, benchmark results |
 | `.github/` | YAML | CI for pull requests. `compose.yaml` at the root runs the whole app with `docker compose up` |
+| `Controle_plane.md`, `Execution_plane.md`, `Learnings_plane.md` | Markdown | Public answers about our harness, one file per plane. A new or changed policy also goes into `Controle_plane.md`: files, what it does, the reason, before and after for the agent |
 | `LEARNING.md` | Markdown | Learning log: what failed, what we measured, why we chose it |
 
 Do not add new top-level folders or deep nesting without updating this table and SPECS.md. Prefer one more file over one more folder.
@@ -88,7 +89,7 @@ Fill this in as each part is scaffolded.
 - Whole app (database, migrations, web): `docker compose up`. CI (`.github/workflows/ci.yml`) runs it plus lint, build and tests.
 - Local database (Postgres 18 + pgvector, port 5434): `docker compose -f infra/docker-compose.yml up -d --wait`, stop with `... stop` (data stays).
 - Login: one owner per installation, no sign-up (`client/src/modules/auth/owner.ts`). On localhost the password is optional; on any other address it needs https and the one-time link from the logs. Tests: `cd client; pnpm test`. On a server: `compose.server.yaml`, see README.
-- Apply migrations: `uv run db/migrate.py` (needs `DATABASE_URL`, `APP_DATABASE_URL` and `AUTH_DATABASE_URL`, see `.env.example`).
+- Apply migrations: `uv run db/migrate.py` (needs `DATABASE_URL`, `APP_DATABASE_URL`, `AUTH_DATABASE_URL` and `WORKER_DATABASE_URL`, see `.env.example`).
 - Database isolation tests: `cd agent/agents/test; uv run pytest test_db_isolation.py`. A new table must call `app.protect()` and be added to `TABLES` there.
 - Login tests (database side): `cd agent/agents/test; uv run pytest test_auth_db.py`.
 - Memory tests (free, no LLM): `cd agent/agents/test; uv run pytest test_memory.py`. Watch an agent learn with a real model: `uv run memory_demo.py` (about 40 Groq calls, `--quick` about 20). How to use the memory: `agent/memory/README.md`.

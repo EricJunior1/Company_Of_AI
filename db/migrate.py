@@ -9,6 +9,7 @@
 DATABASE_URL     owner connection (direct, not through a pooler)
 APP_DATABASE_URL what the app uses; its password is set on the app_user role
 AUTH_DATABASE_URL what login (Better Auth) uses; its password is set on the auth_user role
+WORKER_DATABASE_URL what the worker (infra/workers) uses; its password is set on the worker_user role
 All are read from the environment or the repo's .env.
 """
 
@@ -32,7 +33,7 @@ def migration_files(folder: Path = DB_DIR) -> list[Path]:
 
 
 def migrate(owner_url: str, app_url: str | None = None, auth_url: str | None = None,
-            folder: Path = DB_DIR) -> list[str]:
+            worker_url: str | None = None, folder: Path = DB_DIR) -> list[str]:
     """Returns the names of the migrations applied by this call."""
     applied: list[str] = []
     with psycopg.connect(owner_url, autocommit=True) as conn:
@@ -53,7 +54,7 @@ def migrate(owner_url: str, app_url: str | None = None, auth_url: str | None = N
                 conn.execute(text)
                 conn.execute("INSERT INTO schema_migrations (name, checksum) VALUES (%s, %s)", (path.name, checksum))
             applied.append(path.name)
-        for role, url in (("app_user", app_url), ("auth_user", auth_url)):
+        for role, url in (("app_user", app_url), ("auth_user", auth_url), ("worker_user", worker_url)):
             if not url:
                 continue
             login = conninfo_to_dict(url)
@@ -68,5 +69,6 @@ if __name__ == "__main__":
     from dotenv import load_dotenv
 
     load_dotenv(DB_DIR.parent / ".env")
-    names = migrate(os.environ["DATABASE_URL"], os.environ.get("APP_DATABASE_URL"), os.environ.get("AUTH_DATABASE_URL"))
+    urls = (os.environ.get(f"{name}_DATABASE_URL") for name in ("APP", "AUTH", "WORKER"))
+    names = migrate(os.environ["DATABASE_URL"], *urls)
     print("applied: " + ", ".join(names) if names else "already up to date")

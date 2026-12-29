@@ -20,10 +20,11 @@ Start reading at `gateway/src/lib.rs`.
 ## Policy: what happens to a tool call
 
 1. The agent runtime sends `POST /v1/call` with `POLICY_TOKEN` (contract: `shared/policy.schema.json`).
-2. `rules.rs` decides: is the tool on the list (`shared/tools.json`), is it for this role, did the founder allow the app?
-3. `db.rs` checks the budget and counts the most the call can cost, before it runs. Refusals are written down too.
-4. `web.rs` or `apps.rs` makes the call with our keys.
-5. `db.rs` saves the real cost and the exact address of every page that came back (`web_calls`).
+2. The request says which run it is for. `db.rs` reads from the run which agent that is, so a request can't name another one.
+3. `rules.rs` decides: is the run active, is the tool on the list (`shared/tools.json`), is it for this role, did the founder allow the app?
+4. `db.rs` checks the budget and counts the most the call can cost, before it runs. Refusals are written down too.
+5. `web.rs` or `apps.rs` makes the call with our keys.
+6. `db.rs` saves the real cost and the exact address of every page that came back (`web_calls`).
 
 The same `call_id` twice gives the saved search, not a second bill. Start reading at `policy/src/lib.rs`.
 

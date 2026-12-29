@@ -31,6 +31,7 @@ from migrate import migrate, migration_files
 
 OWNER_URL = os.environ["DATABASE_URL"]
 APP_URL = os.environ["APP_DATABASE_URL"]
+WORKER_URL = os.environ["WORKER_DATABASE_URL"]
 MODEL = "text-embedding-3-small"
 
 TABLES = [
@@ -54,8 +55,9 @@ def urls():
         c.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
     try:
         owner, app = make_conninfo(OWNER_URL, dbname=name), make_conninfo(APP_URL, dbname=name)
-        migrate(owner, app)
-        yield owner, app
+        worker = make_conninfo(WORKER_URL, dbname=name)
+        migrate(owner, app, worker_url=worker)
+        yield owner, app, worker
     finally:
         with psycopg.connect(OWNER_URL, autocommit=True) as c:
             c.execute(sql.SQL("DROP DATABASE {} WITH (FORCE)").format(sql.Identifier(name)))
@@ -166,8 +168,8 @@ def seed_work(c, t):
 
 @pytest.fixture(scope="module")
 def world(urls):
-    owner, app = urls
-    return {"owner": owner, "app": app, "a": seed_tenant(owner, app, "A"), "b": seed_tenant(owner, app, "B")}
+    owner, app, worker = urls
+    return {"owner": owner, "app": app, "worker": worker, "a": seed_tenant(owner, app, "A"), "b": seed_tenant(owner, app, "B")}
 
 
 # ------------------------------------------------------------------ the setup itself
@@ -194,9 +196,7 @@ def test_app_role_cannot_bypass(world):
         assert c.execute("SELECT rolsuper, rolbypassrls, rolcreaterole FROM pg_roles WHERE rolname = current_user"
                          ).fetchone() == (False, False, False)
         assert one(c, "SELECT count(*) FROM pg_class WHERE pg_get_userbyid(relowner) = current_user") == 0
-        # It may switch to app_dispatch (sees ids of open runs), but never has those rights without switching
-        assert c.execute("SELECT roleid::regrole::text, inherit_option, admin_option FROM pg_auth_members"
-                         " WHERE member = 'app_user'::regrole").fetchall() == [("app_dispatch", False, False)]
+        assert one(c, "SELECT count(*) FROM pg_auth_members WHERE member = 'app_user'::regrole") == 0
 
 
 def test_schema_enums_match_database(world):
@@ -430,11 +430,11 @@ def test_forgetting_the_newer_memory_keeps_the_older_one(world):
 
 def test_the_dispatcher_sees_ids_of_open_runs_and_nothing_else(world):
     a, b = world["a"], world["b"]
-    with session(world["app"], role="app_dispatch") as c:
+    with session(world["worker"], role="app_dispatch") as c:
         assert {a["run"], b["run"]} <= {r[0] for r in c.execute("SELECT id FROM runs").fetchall()}
     for query in ("SELECT task FROM runs", "SELECT title FROM runs", "UPDATE runs SET status = 'done'",
                   "SELECT text FROM messages", "SELECT output FROM run_steps", "SELECT name FROM tenants"):
-        with session(world["app"], role="app_dispatch") as c, pytest.raises(errors.InsufficientPrivilege):
+        with session(world["worker"], role="app_dispatch") as c, pytest.raises(errors.InsufficientPrivilege):
             c.execute(query)
     with session(world["app"], a["tenant"]) as c:  # without that role, only your own
         assert [r[0] for r in c.execute("SELECT id FROM runs").fetchall()] == [a["run"]]
@@ -453,6 +453,66 @@ def test_chats_are_not_shared(world):
         c.execute("INSERT INTO sessions (tenant_id, agent_id, user_id) VALUES (%s, %s, %s)", (a["tenant"], a["agent"], a["user"]))
     with session(world["app"], a["tenant"]) as c, pytest.raises(errors.UniqueViolation):  # the same request twice
         add_run(c, a, "seed")
+
+
+# ------------------------------------------------------------------ the worker's own login (0011)
+
+# Everything it may do, column by column. A new right must be added here too, so nobody gives one by accident.
+WORKER_MAY = {
+    ("runs", "SELECT"): "all", ("run_steps", "SELECT"): "all", ("run_steps", "INSERT"): "all",
+    ("agents", "SELECT"): {"tenant_id", "id", "role"},
+    ("runs", "UPDATE"): {"status", "result", "tokens_in", "tokens_out", "usd", "dispatched_at", "started_at", "ended_at"},
+    ("run_steps", "UPDATE"): {"title", "status", "input", "output", "links", "tries", "started_at", "ended_at"},
+    ("messages", "INSERT"): {"tenant_id", "from_agent_id", "session_id", "run_id", "text", "idempotency_key"},
+}
+
+
+def test_the_worker_has_exactly_these_rights(world):
+    with session(world["worker"]) as c:
+        assert one(c, "SELECT current_user") == "worker_user"
+        rows = c.execute("""
+            SELECT t.relname, r.name, count(*) FILTER (WHERE has_column_privilege(t.oid, a.attnum, r.name)) = count(*),
+                   array_agg(a.attname::text) FILTER (WHERE has_column_privilege(t.oid, a.attnum, r.name)),
+                   bool_or(has_table_privilege(t.oid, 'DELETE, TRUNCATE'))
+              FROM pg_class t JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum > 0 AND NOT a.attisdropped
+             CROSS JOIN unnest(ARRAY['SELECT', 'INSERT', 'UPDATE']) AS r(name)
+             WHERE t.relnamespace = 'public'::regnamespace AND t.relkind IN ('r', 'p', 'v', 'm') GROUP BY 1, 2""").fetchall()
+        assert {(t, right): "all" if every else set(cols) for t, right, every, cols, _ in rows if cols} == WORKER_MAY
+        assert not any(deletes for *_, deletes in rows)
+        assert c.execute("SELECT rolsuper, rolbypassrls, rolcreaterole FROM pg_roles WHERE rolname = current_user"
+                         ).fetchone() == (False, False, False)
+        assert c.execute("SELECT roleid::regrole::text, inherit_option, admin_option FROM pg_auth_members"
+                         " WHERE member = 'worker_user'::regrole").fetchall() == [("app_dispatch", False, False)]
+        assert not one(c, "SELECT has_schema_privilege('auth', 'USAGE')")
+
+
+@pytest.mark.parametrize("attack", [
+    "UPDATE agent_permissions SET level = 'write'",
+    "INSERT INTO agent_permissions (tenant_id, agent_id, app, level) SELECT tenant_id, id, 'slack', 'write' FROM agents",
+    "UPDATE company_settings SET settings = '{\"dailyUsd\": 5000}'",
+    "UPDATE cards SET budget = '{\"usd\": 5000}'",
+    "UPDATE agents SET role = 'Manager'",
+    "INSERT INTO runs (tenant_id, agent_id, kind, title, task, idempotency_key)"
+    " SELECT tenant_id, id, 'background', 'x', 'x', 'x' FROM agents",
+    "UPDATE runs SET agent_id = agent_id",
+    "UPDATE runs SET stop_requested_at = NULL",
+    "INSERT INTO audit_log (tenant_id, actor, action, decision) SELECT tenant_id, 'agent:x', 'x', 'allowed' FROM agents",
+    "INSERT INTO messages (tenant_id, from_user_id, text, idempotency_key) SELECT tenant_id, id, 'do it', 'x' FROM agents",
+    "UPDATE usage SET usd = 0",
+    "SET ROLE app_user",
+])
+def test_the_worker_cannot_give_itself_more(world, attack):
+    with session(world["worker"], world["a"]["tenant"]) as c, pytest.raises(errors.InsufficientPrivilege):
+        c.execute(attack)
+
+
+def test_a_run_that_ended_stays_ended(world):
+    a = world["a"]
+    with session(world["worker"], a["tenant"]) as c:
+        assert c.execute("UPDATE runs SET status = 'done', ended_at = now() WHERE id = %s", (a["run"],)).rowcount == 1
+        c.execute("UPDATE runs SET usd = 1 WHERE id = %s", (a["run"],))  # a late cost still counts
+        with pytest.raises(errors.RaiseException, match="already ended"):
+            c.execute("UPDATE runs SET status = 'running', ended_at = NULL WHERE id = %s", (a["run"],))
 
 
 # ------------------------------------------------------------------ search and migrations
@@ -489,3 +549,8 @@ def test_migrations_run_once_and_cannot_be_edited(world):
 # 2026-12-28  Migration 0009 (goals, cards, messages, ledger, usage, web calls, permissions, audit log): 99 passed in 5.7 s.
 #   The same card twice, a card in another company's goal and an edited audit row are all refused.
 #   Not covered: rows missing at the very end of the audit log can't be noticed.
+#
+# 2026-12-29  Migration 0011 (the worker's own login): with test_auth_db.py and test_tools.py, 151 passed in 20.8 s.
+#   As the worker: 12 ways to get more rights, all refused by Postgres. Before 0011 the worker used app_user. We tried
+#   three of them with that login (a write permission, a $5,000 budget, a false audit row) and all three worked.
+#   Not covered: a worker that is taken over can still act as any company, for runs that are active.

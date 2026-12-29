@@ -51,6 +51,7 @@ jobs:
       DATABASE_URL: postgresql://postgres:localdev@127.0.0.1:5432/ai_company
       APP_DATABASE_URL: postgresql://app_user:localapp@127.0.0.1:5432/ai_company
       AUTH_DATABASE_URL: postgresql://auth_user:localauth@127.0.0.1:5432/ai_company
+      WORKER_DATABASE_URL: postgresql://worker_user:localworker@127.0.0.1:5432/ai_company
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6

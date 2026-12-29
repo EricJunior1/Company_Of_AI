@@ -11,6 +11,7 @@ services:
       DATABASE_URL: postgresql://postgres:${DB_PASSWORD}@db:5432/ai_company
       APP_DATABASE_URL: postgresql://app_user:${APP_DB_PASSWORD:?set it in .env, see README.md}@db:5432/ai_company
       AUTH_DATABASE_URL: postgresql://auth_user:${AUTH_DB_PASSWORD:?set it in .env, see README.md}@db:5432/ai_company
+      WORKER_DATABASE_URL: postgresql://worker_user:${WORKER_DB_PASSWORD:?set it in .env like the other passwords, but a different one (openssl rand -hex 32)}@db:5432/ai_company
 
   web:
     restart: unless-stopped
@@ -21,7 +22,7 @@ services:
 
   worker:
     environment:
-      APP_DATABASE_URL: postgresql://app_user:${APP_DB_PASSWORD}@db:5432/ai_company
+      WORKER_DATABASE_URL: postgresql://worker_user:${WORKER_DB_PASSWORD}@db:5432/ai_company
 
   temporal:
     restart: unless-stopped

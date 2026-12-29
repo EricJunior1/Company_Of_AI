@@ -11,7 +11,7 @@ Three agents or thousands: each run is on its own. One can crash, wait or be sto
 | `steps.py` | What the loop does, saved in Postgres when it starts and when it ends |
 | `agent.py` | What an agent is to the worker: it decides, and it uses tools |
 | `practice.py` | An agent without a model, to try all this for free. The real Manager takes its place |
-| `database.py` | Postgres, always as one company |
+| `database.py` | Postgres, always as one company, as `worker_user`: it can save work, not change what agents may do |
 
 Who owns what: Temporal knows **where** a run is, Postgres holds **everything else**. Temporal never sees a message or an email.
 

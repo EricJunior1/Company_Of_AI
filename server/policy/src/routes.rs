@@ -27,14 +27,13 @@ pub struct Policy {
     pub apps: Apps,
 }
 
+/// The worker says which run this is for, never which agent: `db.rs` reads that from the run itself.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Call {
     pub call_id: Uuid,
     pub tenant_id: Uuid,
-    pub agent_id: Uuid,
-    pub card_id: Option<Uuid>,
-    pub job_id: Option<Uuid>,
+    pub run_id: Uuid,
     pub tool: String,
     pub args: Value,
 }
@@ -67,9 +66,6 @@ async fn only_our_runtime(State(policy): State<Arc<Policy>>, request: Request, n
 }
 
 async fn call(State(policy): State<Arc<Policy>>, Json(call): Json<Call>) -> Result<Json<Answer>, Error> {
-    if call.card_id.is_some() && call.job_id.is_some() {
-        return Err(Error::BadRequest("a call is for a card or a job, not both".into()));
-    }
     // In its own task, so it is still written down when the caller hangs up halfway.
     let running = tokio::spawn(async move { policy.run(call).await });
     running.await.map_err(|e| Error::Internal(e.to_string()))?.map(Json)

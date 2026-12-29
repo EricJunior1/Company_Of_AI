@@ -39,7 +39,7 @@ class FakePolicy:
 
 def use(fake, role="Researcher", permissions=None, caller=None):
     policy = Policy("http://policy", "t", transport=httpx.MockTransport(fake))
-    caller = caller or Caller(tenant_id=uuid4(), agent_id=uuid4())
+    caller = caller or Caller(tenant_id=uuid4(), run_id=uuid4())
     return {t.name: t for t in tools_for(policy, caller, role, permissions or {})}
 
 
@@ -78,7 +78,7 @@ def test_the_same_question_is_paid_once():
 
 
 def test_a_retry_uses_the_same_call_ids():
-    fake, caller = FakePolicy(), Caller(tenant_id=uuid4(), agent_id=uuid4(), job_id=uuid4())
+    fake, caller = FakePolicy(), Caller(tenant_id=uuid4(), run_id=uuid4())
     for call_id in ("call_1", "call_1", "call_2"):
         run(use(fake, caller=caller)["search"], topics("aa", "bb"), call_id)
     ids = [c["call_id"] for c in fake.asked]

@@ -14,12 +14,10 @@ LONGEST_WAIT = 100  # seconds. Policy gives up on a provider before this
 
 @dataclass(frozen=True)
 class Caller:
-    """Who is asking and for which work. Comes from our own code, never from a model."""
+    """For which run. Comes from our own code, never from a model. Policy reads from the run which agent that is."""
 
     tenant_id: UUID
-    agent_id: UUID
-    card_id: UUID | None = None
-    job_id: UUID | None = None
+    run_id: UUID
 
 
 class Page(BaseModel):
@@ -55,15 +53,8 @@ class Policy:
     async def call(self, caller: Caller, tool: str, args: dict[str, Any], tool_call_id: str, part: int = 0) -> Answer:
         """tool_call_id is the model's id for this tool call, and part counts the calls inside it. Together they
         give the same call_id on a retry, so policy answers from what it saved and nothing is paid twice."""
-        call_id = uuid5(caller.agent_id, f"{caller.card_id or caller.job_id}:{tool_call_id}:{part}")
-        body = {
-            "call_id": call_id,
-            "tenant_id": caller.tenant_id,
-            "agent_id": caller.agent_id,
-            "card_id": caller.card_id,
-            "job_id": caller.job_id,
-        }
-        ids = {name: str(value) for name, value in body.items() if value}
+        call_id = uuid5(caller.run_id, f"{tool_call_id}:{part}")
+        ids = {"call_id": str(call_id), "tenant_id": str(caller.tenant_id), "run_id": str(caller.run_id)}
         try:
             reply = await self.http.post("/v1/call", json={**ids, "tool": tool, "args": args})
         except httpx.HTTPError as e:

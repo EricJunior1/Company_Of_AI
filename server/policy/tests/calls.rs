@@ -18,13 +18,14 @@ use wiremock::{Mock, MockServer, ResponseTemplate};
 const TOKEN: &str = "test-token";
 const SECRET: &str = "serp-secret-key";
 
-/// One company with one agent, our server, and a fake internet.
+/// One company with one agent that is working on a run, our server, and a fake internet.
 struct Office {
     url: String,
     internet: MockServer,
     owner: PgPool,
     tenant: Uuid,
     agent: Uuid,
+    run: Uuid,
 }
 
 async fn office(role: &str) -> Office {
@@ -43,6 +44,7 @@ async fn office_with(role: &str, internet: MockServer, urls: Urls) -> Office {
         .fetch_one(&owner)
         .await
         .unwrap();
+    let run = add_run(&owner, tenant, agent).await;
 
     let http = reqwest::Client::new();
     let keys = Keys { tavily: "t".into(), firecrawl: "f".into(), serpapi: SECRET.into() };
@@ -56,12 +58,18 @@ async fn office_with(role: &str, internet: MockServer, urls: Urls) -> Office {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}/v1/call", listener.local_addr().unwrap());
     tokio::spawn(async move { axum::serve(listener, router(Arc::new(policy))).await });
-    Office { url, internet, owner, tenant, agent }
+    Office { url, internet, owner, tenant, agent, run }
+}
+
+async fn add_run(owner: &PgPool, tenant: Uuid, agent: Uuid) -> Uuid {
+    let sql = "INSERT INTO runs (tenant_id, agent_id, kind, title, task, status, idempotency_key)
+               VALUES ($1, $2, 'background', 'R', 'T', 'running', gen_random_uuid()::text) RETURNING id";
+    sqlx::query_scalar(sql).bind(tenant).bind(agent).fetch_one(owner).await.unwrap()
 }
 
 impl Office {
     fn body(&self, tool: &str, args: Value) -> Value {
-        json!({ "call_id": Uuid::new_v4(), "tenant_id": self.tenant, "agent_id": self.agent, "tool": tool, "args": args })
+        json!({ "call_id": Uuid::new_v4(), "tenant_id": self.tenant, "run_id": self.run, "tool": tool, "args": args })
     }
 
     async fn call(&self, tool: &str, args: Value) -> (u16, Value) {
@@ -182,11 +190,9 @@ async fn a_cards_own_budget_counts_too() {
     office.fake("/search", tavily(&["https://a.org"])).await;
     let sql = "INSERT INTO cards (tenant_id, title, owner_id, idempotency_key, budget) SELECT $1, 'C', id, 'k', $2 FROM agents WHERE tenant_id = $1";
     office.run(sql, json!({ "tool_calls": 1 })).await;
-    let card = office.see("SELECT to_jsonb(id) FROM cards WHERE tenant_id = $1").await;
+    office.run("UPDATE runs SET card_id = (SELECT id FROM cards WHERE tenant_id = $1) WHERE tenant_id = $1 AND $2 IS NOT NULL", json!(1)).await;
     for expected in [200, 429] {
-        let mut body = office.body("search_web", json!({ "query": "topic" }));
-        body["card_id"] = card.clone();
-        assert_eq!(post(office.url.clone(), body).await.0, expected);
+        assert_eq!(office.call("search_web", json!({ "query": "topic" })).await.0, expected);
     }
 }
 
@@ -278,7 +284,60 @@ async fn strangers_and_other_companies_get_nothing() {
     let mut body = a.body("search_web", json!({ "query": "topic" }));
     let no_token = reqwest::Client::new().post(&a.url).json(&body).send().await.unwrap();
     assert_eq!(no_token.status(), 401);
-    body["agent_id"] = json!(b.agent);
+    body["run_id"] = json!(b.run); // a real run, but of the other company
     assert_eq!(post(a.url.clone(), body).await.0, 403);
     assert_eq!(a.requests().await + b.requests().await, 0);
+}
+
+#[tokio::test]
+async fn the_run_says_who_is_calling_not_the_request() {
+    let office = office("Manager").await; // this Manager may read Gmail
+    office.permission("read").await;
+    let add = "INSERT INTO agents (tenant_id, name, role) VALUES ($1, 'Karan', 'Manager') RETURNING id";
+    let karan: Uuid = sqlx::query_scalar(add).bind(office.tenant).fetch_one(&office.owner).await.unwrap(); // Karan may not
+    let karans_run = add_run(&office.owner, office.tenant, karan).await;
+    let emails = ResponseTemplate::new(200).set_body_json(json!({ "successful": true, "error": null, "data": {} }));
+    office.fake("/composio/tools/execute/GMAIL_FETCH_EMAILS", emails).await;
+
+    let mut body = office.body("gmail_search", json!({ "query": "salary" }));
+    assert_eq!(post(office.url.clone(), body.clone()).await.0, 200, "the Manager's own run");
+    body["call_id"] = json!(Uuid::new_v4());
+    body["run_id"] = json!(karans_run);
+    let (status, answer) = post(office.url.clone(), body.clone()).await;
+    assert_eq!((status, &answer["error"]), (403, &json!("refused")), "{answer}");
+
+    // Naming the Manager as well does not help: the request has no place for it.
+    body["agent_id"] = json!(office.agent);
+    let reply = reqwest::Client::new().post(&office.url).bearer_auth(TOKEN).json(&body).send().await.unwrap();
+    assert_eq!(reply.status(), 422);
+
+    assert_eq!(office.requests().await, 1, "Karan's call reached Gmail");
+    let log = "SELECT jsonb_agg(jsonb_build_array(actor, decision, detail->>'run_id') ORDER BY seq) FROM audit_log WHERE tenant_id = $1";
+    let expected = json!([
+        [format!("agent:{}", office.agent), "allowed", office.run],
+        [format!("agent:{karan}"), "refused", karans_run]
+    ]);
+    assert_eq!(office.see(log).await, expected, "the log must name who really asked");
+}
+
+#[tokio::test]
+async fn only_an_active_run_can_use_tools() {
+    let office = office("Manager").await;
+    office.fake("/search", tavily(&["https://a.org"])).await;
+    let set = async |change: &str| {
+        let sql = format!("UPDATE runs SET {change} WHERE tenant_id = $1");
+        sqlx::query(&sql).bind(office.tenant).execute(&office.owner).await.unwrap();
+    };
+    let search = async || office.call("search_web", json!({ "query": "topic" })).await.0;
+    assert_eq!(search().await, 200);
+    set("status = 'queued'").await;
+    assert_eq!(search().await, 403, "it has not begun");
+    set("status = 'running', stop_requested_at = now()").await;
+    assert_eq!(search().await, 403, "the founder pressed Stop");
+    set("status = 'done', stop_requested_at = NULL, ended_at = now()").await;
+    assert_eq!(search().await, 403, "it is over");
+    let mut unknown = office.body("search_web", json!({ "query": "topic" }));
+    unknown["run_id"] = json!(Uuid::new_v4());
+    assert_eq!(post(office.url.clone(), unknown).await.0, 403, "no such run");
+    assert_eq!(office.requests().await, 1);
 }

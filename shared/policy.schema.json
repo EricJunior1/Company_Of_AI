@@ -2,18 +2,16 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://ai-company.local/shared/policy.schema.json",
   "title": "Policy contract (agent/ <-> server/policy)",
-  "description": "POST /v1/call runs one tool for one agent. The tools are in shared/tools.json. The caller is our own runtime, never a model: it fills in who is asking, and the model only fills in args.",
+  "description": "POST /v1/call runs one tool for one agent. The tools are in shared/tools.json. The caller is our own runtime, never a model: it says for which run, and the model only fills in args. Which agent that is, policy reads from the run.",
   "$defs": {
     "Call": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["call_id", "tenant_id", "agent_id", "tool", "args"],
+      "required": ["call_id", "tenant_id", "run_id", "tool", "args"],
       "properties": {
         "call_id": { "type": "string", "format": "uuid", "description": "Made once per call and reused on a retry. A finished web call is then answered from what we saved, and nothing is paid twice" },
         "tenant_id": { "type": "string", "format": "uuid" },
-        "agent_id": { "type": "string", "format": "uuid" },
-        "card_id": { "type": ["string", "null"], "format": "uuid", "description": "The card this work is for" },
-        "job_id": { "type": ["string", "null"], "format": "uuid", "description": "Or the quick job. At most one of the two" },
+        "run_id": { "type": "string", "format": "uuid", "description": "The run this is for. It must be active. Its row says which agent is calling and for which card" },
         "tool": { "type": "string", "description": "A name from shared/tools.json" },
         "args": { "description": "SearchArgs for search_*, ReadArgs for read_page. For apps: what Composio's tool takes", "type": "object" }
       }

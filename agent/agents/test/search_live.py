@@ -1,8 +1,8 @@
 """One real question, answered by a real agent with real searches. This one costs money: about 5 searches, 1 page
 and 2-3 calls to GPT-6 Luna. Everything else about search is tested for free in test_tools.py and server/policy.
 
-    uv run search_live.py            needs server/policy running and a company with an agent:
-    TENANT_ID, AGENT_ID, POLICY_URL  from the environment; keys and POLICY_TOKEN from .env
+    uv run search_live.py            needs server/policy running and a Researcher's run that is active:
+    TENANT_ID, RUN_ID, POLICY_URL  from the environment; keys and POLICY_TOKEN from .env
 
 It can't run away: at most 1 search call (5 topics), 1 read_pages call and 4 model calls. Results are at the bottom.
 """
@@ -14,7 +14,7 @@ import os
 import sys
 import time
 from pathlib import Path
-from uuid import UUID, uuid4
+from uuid import UUID
 
 from agent_runtime.tools import Caller, Policy, tools_for
 from dotenv import load_dotenv
@@ -36,7 +36,7 @@ QUESTION = """We sell appointment software to dental clinics in India. I need fi
 
 async def main() -> None:
     policy = Policy(os.environ.get("POLICY_URL", "http://127.0.0.1:8090"), os.environ["POLICY_TOKEN"])
-    caller = Caller(UUID(os.environ["TENANT_ID"]), UUID(os.environ["AGENT_ID"]), job_id=uuid4())
+    caller = Caller(UUID(os.environ["TENANT_ID"]), UUID(os.environ["RUN_ID"]))
     agent = create_agent(
         ChatOpenAI(model="gpt-6-luna", use_responses_api=True, reasoning={"effort": "none"}, timeout=60, max_retries=1),
         tools_for(policy, caller, "Researcher", {}),

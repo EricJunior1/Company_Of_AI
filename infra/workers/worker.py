@@ -53,7 +53,7 @@ def make_worker(client: Client, pool: Pool, agent: Agent, queue: str) -> Worker:
 
 
 async def main(names: list[str]) -> None:
-    url = os.environ["APP_DATABASE_URL"]
+    url = os.environ["WORKER_DATABASE_URL"]  # its own login, with few rights: db/0011_worker_role.sql
     client = await connect()
     agent = PracticeAgent(float(os.environ.get("PRACTICE_PACE") or 1.5))  # the Manager takes this place
     async with make_pool(url) as pool:
