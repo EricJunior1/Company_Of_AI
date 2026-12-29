@@ -54,6 +54,7 @@ export const ITEMS: Record<Kind, DecorItem[]> = {
     { id: "arches", name: "Arches" },
     { id: "dunes", name: "Evening dunes" },
     { id: "waves", name: "Three waves" },
+    { id: "blue_hour", name: "Blue Hour" },
   ],
   vault: [
     { id: "original", name: "File cabinet" },

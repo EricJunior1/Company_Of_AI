@@ -458,6 +458,25 @@ def art_waves():
             shape([(a, -0.38), *top, (b, -0.38)], m, 0.010 + k * 0.002)
 
 
+def art_blue_hour():
+    """A moonlit skyline across a river, with a few windows still lit."""
+    frame(1.14, 0.8, "wood", paper="safe")
+    shape(half_ring(0.29, 0.22, 0, 0.095, 0, TAU * 0.999, 36), "cream", 0.008)
+    shape([(-0.52, -0.35), (0.52, -0.35), (0.52, -0.13), (-0.52, -0.13)], "sky_deep", 0.008)
+    shape(
+        [(-0.52, -0.13), (-0.52, 0.02), (-0.38, 0.02), (-0.38, 0.12), (-0.23, 0.12),
+         (-0.23, 0.27), (-0.06, 0.27), (-0.06, 0.03), (0.12, 0.03), (0.12, 0.1),
+         (0.26, 0.1), (0.26, -0.015), (0.41, -0.015), (0.41, 0.055), (0.52, 0.055),
+         (0.52, -0.13)],
+        "charcoal",
+        0.010,
+    )
+    for x, y in ((-0.33, 0.045), (-0.17, 0.195), (-0.12, 0.195), (-0.17, 0.13), (0.19, 0.044), (0.45, -0.035)):
+        shape([(x, y), (x + 0.022, y), (x + 0.022, y + 0.032), (x, y + 0.032)], "mustard", 0.012)
+    for x, y, w in ((0.24, -0.17, 0.13), (0.19, -0.22, 0.19), (0.27, -0.27, 0.09), (-0.31, -0.28, 0.14)):
+        shape([(x, y), (x + w, y), (x + w - 0.02, y + 0.012), (x + 0.02, y + 0.012)], "sky", 0.012)
+
+
 # ---------- vault: must stay a place where documents live ----------
 PIVOTS = {}  # door -> the point it turns around, in the space of its vault
 PULLED = {}  # drawer -> how far it is out while its light is baked
@@ -815,7 +834,7 @@ def trophy_shelf():
 
 PLANTS = {"monstera": monstera, "olive": olive_tree, "snake": snake_plant, "sculpture": sculpture,
           "cactus": cactus, "bonsai": bonsai, "fig": fiddle_fig, "stones": balanced_stones, "moon": moon}
-PAINTINGS = {"arches": art_arches, "dunes": art_dunes, "botanical": art_botanical, "waves": art_waves}
+PAINTINGS = {"arches": art_arches, "dunes": art_dunes, "botanical": art_botanical, "waves": art_waves, "blue_hour": art_blue_hour}
 VAULTS = {"oak": oak_cabinet, "safe": safe, "lockers": color_lockers}
 LOUNGES = {"curved": curved_sofa, "corner": corner_sofa, "pebble": pebble_table}
 SHELVES = {"aquarium": aquarium, "trophies": trophy_shelf}
