@@ -1,6 +1,7 @@
 import { ArrowRight, X } from "lucide-react";
 import Image from "next/image";
 import { type ReactNode, useEffect, useRef } from "react";
+import { Dropdown } from "@/modules/agent/Dropdown";
 import {
   ITEMS,
   itemIn,
@@ -12,7 +13,7 @@ import {
 } from "./decor";
 import { useLook } from "./look";
 
-/** Small, over the top right of the office: what can stand in the picked place. Next goes to the following place that can be changed. */
+/** Small, over the top right of the office: what can stand in the picked place. The list at the top goes to any place that can be changed, Next to the following one. */
 export function DecorDialog({
   picked,
   onPick,
@@ -27,6 +28,28 @@ export function DecorDialog({
   const next = slotAfter(picked);
   const now = itemIn(slot, placed);
 
+  // every place, with a picture and the name of what stands there now
+  const places = SLOTS.map((s) => {
+    const item = itemIn(s, placed);
+    return {
+      id: s.id,
+      name: s.name,
+      note: ITEMS[s.kind].find((i) => i.id === item)?.name ?? "Nothing",
+      icon: item ? (
+        <Image
+          src={pictureOf(s.kind, item)}
+          alt=""
+          width={320}
+          height={320}
+          unoptimized
+          className="size-6 shrink-0 object-contain"
+        />
+      ) : (
+        <span className="size-6 shrink-0 rounded-md border border-dashed border-neutral-300" />
+      ),
+    };
+  });
+
   const dialog = useRef<HTMLDivElement>(null);
   useEffect(() => dialog.current?.focus({ preventScroll: true }), []);
 
@@ -38,19 +61,13 @@ export function DecorDialog({
       tabIndex={-1}
       className="absolute top-2 right-4 z-20 flex max-h-[calc(100%-1.5rem)] w-84 flex-col rounded-2xl border border-neutral-300 bg-white outline-none transition duration-300 motion-reduce:transition-none starting:translate-x-4 starting:opacity-0"
     >
-      <header className="flex items-start justify-between pt-4 pr-3 pb-3 pl-5">
-        <div>
-          <h2
-            id="decor-title"
-            aria-live="polite"
-            className="text-base font-semibold text-neutral-900"
-          >
-            {slot.name}
-          </h2>
-          <p className="text-sm text-neutral-600">
-            {SLOTS.indexOf(slot) + 1} of {SLOTS.length} things you can change
-          </p>
-        </div>
+      <header className="flex items-center justify-between pt-3 pr-3 pb-2 pl-4">
+        <h2
+          id="decor-title"
+          className="text-base font-semibold text-neutral-900"
+        >
+          What do you want to change?
+        </h2>
         <button
           type="button"
           aria-label="Close"
@@ -61,6 +78,16 @@ export function DecorDialog({
           <X className="size-4" aria-hidden="true" />
         </button>
       </header>
+
+      <div className="px-4 pb-3">
+        <Dropdown
+          id="decor-place"
+          aria={{ "aria-label": "Place in the office" }}
+          value={picked}
+          onChange={(id) => onPick(id as SlotId)}
+          options={places}
+        />
+      </div>
 
       <ul
         key={picked} // a new place starts at the top of its list

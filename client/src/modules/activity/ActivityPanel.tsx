@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Dropdown } from "@/modules/agent/Dropdown";
 import { useAgentSettings } from "@/modules/agent/useAgentSettings";
-import { SOON, type Teammate } from "@/modules/office/agents";
+import { SOON } from "@/modules/office/agents";
 import { useFullView } from "@/modules/shell/store";
 import { AgentRow } from "./AgentRow";
 import { Empty } from "./Empty";
@@ -20,9 +20,13 @@ import { useActivity } from "./useActivity";
 const SLIDE_MS = 300;
 
 export default function ActivityPanel() {
-  const { open: wanted, close } = useActivityPanel();
+  const { open, close } = useActivityPanel();
   const full = useFullView((s) => s.full);
-  const open = wanted && !full; // full view gives the office the whole window
+
+  // Going to full view gives the office the whole window. The header button can still open the panel there.
+  useEffect(() => {
+    if (full) close();
+  }, [full, close]);
 
   // The content stays until the panel has slid out. While it is closed nothing is loaded.
   const [filled, setFilled] = useState(open);
@@ -57,7 +61,7 @@ export default function ActivityPanel() {
 }
 
 function Content() {
-  const { agent, session, look, close } = useActivityPanel();
+  const { agent, session, soon, look, lookSoon, close } = useActivityPanel();
   const { ready, online, story, sessions, atWork, reload } = useActivity(
     agent,
     session,
@@ -65,7 +69,6 @@ function Content() {
   const { team } = useAgentSettings(); // with the names the user gave them
   const who = team.find((a) => a.id === agent) ?? team[0];
   // Dev, Maya and Simran can't work yet: choosing one shows an empty mailbox and asks the server nothing
-  const [soon, setSoon] = useState<Teammate | null>(null);
   const chosen = soon?.id ?? agent;
 
   const newChat = async () => {
@@ -99,8 +102,8 @@ function Content() {
         atWork={atWork}
         onChoose={(a) => {
           const ready = team.find((t) => t.id === a.id);
-          setSoon(ready ? null : a);
           if (ready) look(ready.id);
+          else lookSoon(a);
         }}
       />
 

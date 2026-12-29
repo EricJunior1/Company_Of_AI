@@ -1,9 +1,10 @@
 // The panel that slides in from the right when an agent is clicked: who they are, and what you can
 // change about them. Give it key={agent id}, so another agent starts with a fresh form.
-import { Check, Loader2, Plug, Volume2, X } from "lucide-react";
+import { Check, Loader2, MessageCircle, Plug, Volume2, X } from "lucide-react";
 import Image from "next/image";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
+import { useActivityPanel } from "@/modules/activity/store";
 import type { AgentLook } from "@/modules/office/agents";
 import { OpenAILogo, RoleArt, WorkArt } from "./art";
 import { Dropdown } from "./Dropdown";
@@ -41,6 +42,12 @@ export function AgentSheet({
   const dirty = (Object.keys(saved) as (keyof AgentSettings)[]).some(
     (k) => form[k] !== saved[k],
   );
+
+  const showChat = useActivityPanel((s) => s.openChat);
+  const openChat = () => {
+    onClose(); // the chat opens in the same place
+    showChat(agent.id);
+  };
 
   const panel = useRef<HTMLDivElement>(null);
   useEffect(() => panel.current?.focus({ preventScroll: true }), []);
@@ -81,6 +88,18 @@ export function AgentSheet({
           </h2>
           <p className="truncate text-[13px] text-neutral-600">{agent.job}</p>
         </div>
+        <button
+          type="button"
+          onClick={openChat}
+          disabled={dirty}
+          title={
+            dirty ? "Save your changes first" : `See the chat of ${saved.name}`
+          }
+          className={`flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-neutral-300 px-2.5 text-[13px] font-medium text-neutral-900 transition-colors hover:bg-neutral-100 disabled:cursor-default disabled:text-neutral-600 disabled:hover:bg-transparent ${ring}`}
+        >
+          <MessageCircle className="size-4" aria-hidden="true" />
+          Open chat
+        </button>
         <button
           type="button"
           aria-label="Close"

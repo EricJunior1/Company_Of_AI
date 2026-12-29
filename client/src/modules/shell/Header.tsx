@@ -12,7 +12,8 @@ import { useFullView } from "./store";
 const button =
   "pointer-events-auto grid size-9 cursor-pointer place-items-center rounded-xl border border-neutral-300 bg-white outline-none transition-colors hover:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-neutral-900 aria-expanded:bg-neutral-100";
 
-/** Breadcrumbs made from the address: /home/tasks -> Aikya > Home > Tasks. On the right: connect your apps, and see what the agents do. */
+/** Breadcrumbs made from the address: /home/tasks -> Aikya > Home > Tasks. On the right: connect your apps, and see what the agents do.
+ *  In full view only the buttons on the right stay. */
 export default function Header() {
   const full = useFullView((s) => s.full);
   const openConnections = useConnections((s) => s.setOpen);
@@ -24,11 +25,13 @@ export default function Header() {
     return { href, label: NAV.find((n) => n.href === href)?.label ?? name };
   });
 
-  if (full) return null;
   // z-12: over the office and its loading cover (z-11), under every panel and dialog (z-15 and up)
   return (
     <header className="pointer-events-none absolute inset-x-0 top-0 z-12 flex h-14 items-center justify-between px-5">
-      <nav aria-label="Breadcrumb" className="pointer-events-auto">
+      <nav
+        aria-label="Breadcrumb"
+        className={full ? "invisible" : "pointer-events-auto"}
+      >
         <ol className="flex items-center gap-1.5 text-sm">
           <li className="text-neutral-600">Aikya</li>
           {crumbs.map(({ href, label }, i) => (
