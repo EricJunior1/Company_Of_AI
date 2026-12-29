@@ -1,4 +1,4 @@
-// GET: the agents this company has changed. PUT: save one of them.
+// GET: the agents this company has changed. PUT: save one of them. PATCH { id, revoked }: switch one off or on.
 import { headers } from "next/headers";
 import {
   cleanName,
@@ -6,7 +6,7 @@ import {
   isModel,
   isVoice,
 } from "@/modules/agent/options";
-import { loadAgents, saveAgent } from "@/modules/agent/server";
+import { loadAgents, revokeAgent, saveAgent } from "@/modules/agent/server";
 import { auth } from "@/modules/auth/server";
 import { AGENTS } from "@/modules/office/agents";
 
@@ -41,5 +41,18 @@ export async function PUT(request: Request) {
     return new Response("invalid agent settings", { status: 400 });
 
   await saveAgent(tenantId, id, { name, voice, model, instructions });
+  return new Response(null, { status: 204 });
+}
+
+export async function PATCH(request: Request) {
+  const tenantId = await tenant();
+  if (!tenantId) return new Response("not logged in", { status: 401 });
+
+  const body = await request.json().catch(() => null);
+  const id = AGENTS.find((a) => a.id === body?.id)?.id;
+  if (!id || typeof body.revoked !== "boolean")
+    return new Response("invalid request", { status: 400 });
+
+  await revokeAgent(tenantId, id, body.revoked);
   return new Response(null, { status: 204 });
 }

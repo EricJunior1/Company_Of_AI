@@ -34,6 +34,9 @@ pub struct Call {
     pub call_id: Uuid,
     pub tenant_id: Uuid,
     pub run_id: Uuid,
+    /// The step of the run this call belongs to.
+    pub turn: i32,
+    pub place: i16,
     pub tool: String,
     pub args: Value,
 }

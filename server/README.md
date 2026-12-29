@@ -46,6 +46,15 @@ docker run --rm -v "${PWD}:/repo" -v ai-company-cargo:/usr/local/cargo/registry 
 
 To refresh `.sqlx/` for policy, use that last command without `SQLX_OFFLINE`, with `-e SQLX_OFFLINE_DIR=/repo/server/.sqlx -e DATABASE_URL=<the test database, as postgres>` and `cargo build -p policy` after touching `policy/src/lib.rs`.
 
+### Three agents against the rules
+
+Three agents on `gpt-6-luna` try to break the policies: the real worker, Temporal, Postgres and policy server, and a fake internet. It costs less than a cent. Build the policy server with fake providers, then run it (needs `OPENAI_API_KEY` in `.env`):
+
+```
+docker run --rm -v "${PWD}:/repo" -v ai-company-cargo:/usr/local/cargo/registry -v aikya-policy-target:/target -w /repo/server -e CARGO_TARGET_DIR=/target -e SQLX_OFFLINE=true rust:1-bookworm cargo build -p policy --example fake_internet
+cd agent/agents/test; uv run --with "temporalio>=1.38" --with "psycopg[binary,pool]>=3.2" policy_agents.py
+```
+
 ## Commands
 
 Windows has no MSVC linker here, so Rust runs in Docker. Run from the repo root; the database must be up.

@@ -39,7 +39,7 @@ TABLES = [
     "memories", "memory_versions", "memory_evidence", "memory_embeddings", "memory_uses",
     "office_settings", "company_settings", "vault_files",
     "goals", "cards", "card_dependencies", "card_events", "messages", "ledger", "usage", "web_calls",
-    "agent_permissions", "audit_log", "sessions", "runs", "run_steps",
+    "agent_permissions", "audit_log", "sessions", "runs", "run_steps", "agent_versions",
 ]
 APPEND_ONLY = ["episodes", "feedback", "memory_versions", "memory_evidence", "memory_uses",
                "card_events", "messages", "audit_log"]
@@ -233,7 +233,7 @@ def test_read_only_own_rows(world, table):
         assert c.execute(q).fetchall() == []
 
 
-@pytest.mark.parametrize("table", [t for t in TABLES if t not in ("tenants", "memory_versions")])
+@pytest.mark.parametrize("table", [t for t in TABLES if t not in ("tenants", "memory_versions", "agent_versions")])
 def test_cannot_insert_for_another_tenant(world, table):
     """Copy one of B's real rows, but insert it while acting as A, and again with no tenant set."""
     with psycopg.connect(world["owner"]) as c:
@@ -460,7 +460,7 @@ def test_chats_are_not_shared(world):
 # Everything it may do, column by column. A new right must be added here too, so nobody gives one by accident.
 WORKER_MAY = {
     ("runs", "SELECT"): "all", ("run_steps", "SELECT"): "all", ("run_steps", "INSERT"): "all",
-    ("agents", "SELECT"): {"tenant_id", "id", "role"},
+    ("agent_versions", "SELECT"): "all",
     ("runs", "UPDATE"): {"status", "result", "tokens_in", "tokens_out", "usd", "dispatched_at", "started_at", "ended_at"},
     ("run_steps", "UPDATE"): {"title", "status", "input", "output", "links", "tries", "started_at", "ended_at"},
     ("messages", "INSERT"): {"tenant_id", "from_agent_id", "session_id", "run_id", "text", "idempotency_key"},
@@ -488,17 +488,22 @@ def test_the_worker_has_exactly_these_rights(world):
 
 @pytest.mark.parametrize("attack", [
     "UPDATE agent_permissions SET level = 'write'",
-    "INSERT INTO agent_permissions (tenant_id, agent_id, app, level) SELECT tenant_id, id, 'slack', 'write' FROM agents",
+    "INSERT INTO agent_permissions (tenant_id, agent_id, app, level) SELECT tenant_id, agent_id, 'slack', 'write' FROM runs",
     "UPDATE company_settings SET settings = '{\"dailyUsd\": 5000}'",
     "UPDATE cards SET budget = '{\"usd\": 5000}'",
     "UPDATE agents SET role = 'Manager'",
     "INSERT INTO runs (tenant_id, agent_id, kind, title, task, idempotency_key)"
-    " SELECT tenant_id, id, 'background', 'x', 'x', 'x' FROM agents",
+    " SELECT tenant_id, agent_id, 'background', 'x', 'x', 'x' FROM runs",
     "UPDATE runs SET agent_id = agent_id",
     "UPDATE runs SET stop_requested_at = NULL",
-    "INSERT INTO audit_log (tenant_id, actor, action, decision) SELECT tenant_id, 'agent:x', 'x', 'allowed' FROM agents",
-    "INSERT INTO messages (tenant_id, from_user_id, text, idempotency_key) SELECT tenant_id, id, 'do it', 'x' FROM agents",
+    "INSERT INTO audit_log (tenant_id, actor, action, decision) SELECT tenant_id, 'agent:x', 'x', 'allowed' FROM runs",
+    "INSERT INTO messages (tenant_id, from_user_id, text, idempotency_key) SELECT tenant_id, id, 'do it', 'x' FROM runs",
     "UPDATE usage SET usd = 0",
+    "UPDATE agents SET revoked_at = NULL",
+    "UPDATE runs SET read_private_at = NULL",
+    "UPDATE sessions SET read_private_at = NULL",
+    "UPDATE runs SET agent_version = 1",
+    "INSERT INTO agent_versions SELECT * FROM agent_versions",
     "SET ROLE app_user",
 ])
 def test_the_worker_cannot_give_itself_more(world, attack):
@@ -513,6 +518,64 @@ def test_a_run_that_ended_stays_ended(world):
         c.execute("UPDATE runs SET usd = 1 WHERE id = %s", (a["run"],))  # a late cost still counts
         with pytest.raises(errors.RaiseException, match="already ended"):
             c.execute("UPDATE runs SET status = 'running', ended_at = NULL WHERE id = %s", (a["run"],))
+
+
+# ------------------------------------------------------------------ versions and revoking (0012)
+
+def version(c, t):
+    return one(c, "SELECT version FROM agents WHERE id = %s", (t["agent"],))
+
+
+def test_every_change_of_an_agent_is_a_new_version(world):
+    a = world["a"]
+    with session(world["app"], a["tenant"]) as c:
+        first = version(c, a)
+        c.execute("UPDATE agents SET name = 'New name', role_config = role_config WHERE id = %s", (a["agent"],))
+        c.execute("UPDATE agent_permissions SET level = level WHERE agent_id = %s", (a["agent"],))
+        assert version(c, a) == first  # a name or nothing new is no version
+        old_run = add_run(c, a, "before")
+        c.execute("UPDATE agents SET role_config = '{\"model\": \"m2\"}' WHERE id = %s", (a["agent"],))
+        c.execute("UPDATE agent_permissions SET level = 'write' WHERE agent_id = %s", (a["agent"],))
+        c.execute("DELETE FROM agent_permissions WHERE agent_id = %s", (a["agent"],))
+        rows = c.execute("SELECT version - %s, role_config->>'model', apps FROM agent_versions WHERE agent_id = %s AND version >= %s"
+                         " ORDER BY version", (first, a["agent"], first)).fetchall()
+        assert rows == [(0, None, {"gmail": "read"}), (1, "m2", {"gmail": "read"}), (2, "m2", {"gmail": "write"}), (3, "m2", {})]
+        new_run = add_run(c, a, "after")
+        seen = dict(c.execute("SELECT id, agent_version - %s FROM runs WHERE id = ANY(%s)", (first, [old_run, new_run])).fetchall())
+        assert seen == {old_run: 0, new_run: 3}  # a run keeps the version it began with
+
+
+@pytest.mark.parametrize("attack", [
+    "UPDATE agent_versions SET role = 'Manager'", "DELETE FROM agent_versions", "UPDATE agents SET version = 1",
+    "INSERT INTO agent_versions SELECT * FROM agent_versions", "UPDATE runs SET agent_version = 1",
+])
+def test_not_even_the_web_app_can_rewrite_a_version(world, attack):
+    with session(world["app"], world["a"]["tenant"]) as c, pytest.raises(errors.InsufficientPrivilege):
+        c.execute(attack)
+
+
+def test_the_database_fills_in_the_version_whatever_was_sent(world):
+    a = world["a"]
+    with session(world["app"], a["tenant"]) as c:
+        sent = one(c, "INSERT INTO runs (tenant_id, agent_id, kind, title, task, idempotency_key, agent_version)"
+                      " VALUES (%s, %s, 'background', 'x', 'x', 'lie', 999) RETURNING agent_version", (a["tenant"], a["agent"]))
+        assert sent == version(c, a)
+
+
+def test_a_revoked_agent_stops_and_can_not_start(world):
+    a, b = world["a"], world["b"]
+    with session(world["app"], a["tenant"]) as c:
+        colleague = one(c, "INSERT INTO agents (tenant_id, name, role) VALUES (%s, 'Sara', 'gtm') RETURNING id", (a["tenant"],))
+        going, other = add_run(c, a, "going"), add_run(c, {**a, "agent": colleague}, "other")
+        assert c.execute("UPDATE agents SET revoked_at = now() WHERE id = %s", (b["agent"],)).rowcount == 0  # not our agent
+        c.execute("UPDATE agents SET revoked_at = now() WHERE id = %s", (a["agent"],))
+        stopping = "SELECT stop_requested_at IS NOT NULL FROM runs WHERE id = %s"
+        assert (one(c, stopping, (going,)), one(c, stopping, (other,))) == (True, False)
+        with pytest.raises(psycopg.Error, match="revoked") as refused, c.transaction():
+            add_run(c, a, "again")
+        assert refused.value.sqlstate == "AK001"
+        c.execute("UPDATE agents SET revoked_at = NULL WHERE id = %s", (a["agent"],))
+        assert add_run(c, a, "again")
 
 
 # ------------------------------------------------------------------ search and migrations
@@ -554,3 +617,6 @@ def test_migrations_run_once_and_cannot_be_edited(world):
 #   As the worker: 12 ways to get more rights, all refused by Postgres. Before 0011 the worker used app_user. We tried
 #   three of them with that login (a write permission, a $5,000 budget, a false audit row) and all three worked.
 #   Not covered: a worker that is taken over can still act as any company, for runs that are active.
+#
+# 2026-12-30  Migration 0012 (versions, revoking, the private-data mark): with test_auth_db.py and test_tools.py,
+#   166 passed in 112 s, while the worker tests ran next to it.

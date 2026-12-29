@@ -14,10 +14,12 @@ LONGEST_WAIT = 100  # seconds. Policy gives up on a provider before this
 
 @dataclass(frozen=True)
 class Caller:
-    """For which run. Comes from our own code, never from a model. Policy reads from the run which agent that is."""
+    """For which step of which run. Comes from our own code, never from a model. Policy reads from the run which agent that is."""
 
     tenant_id: UUID
     run_id: UUID
+    turn: int
+    place: int
 
 
 class Page(BaseModel):
@@ -51,12 +53,14 @@ class Policy:
         await self.http.aclose()
 
     async def call(self, caller: Caller, tool: str, args: dict[str, Any], tool_call_id: str, part: int = 0) -> Answer:
-        """tool_call_id is the model's id for this tool call, and part counts the calls inside it. Together they
-        give the same call_id on a retry, so policy answers from what it saved and nothing is paid twice."""
-        call_id = uuid5(caller.run_id, f"{tool_call_id}:{part}")
+        """tool_call_id is the model's id for this tool call, and part counts the calls inside it. With the step they
+        give the same call_id on a retry, so policy answers from what it saved and nothing is paid twice.
+        The step is in it because some models start again at "call_1" every turn."""
+        call_id = uuid5(caller.run_id, f"{caller.turn}:{caller.place}:{tool_call_id}:{part}")
         ids = {"call_id": str(call_id), "tenant_id": str(caller.tenant_id), "run_id": str(caller.run_id)}
+        step = {"turn": caller.turn, "place": caller.place}
         try:
-            reply = await self.http.post("/v1/call", json={**ids, "tool": tool, "args": args})
+            reply = await self.http.post("/v1/call", json={**ids, **step, "tool": tool, "args": args})
         except httpx.HTTPError as e:
             raise NotDone(f"the policy server can't be reached ({type(e).__name__})") from e
         if reply.is_success:

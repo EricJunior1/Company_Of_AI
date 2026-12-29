@@ -29,6 +29,7 @@ impl Default for Settings {
 pub struct Agent {
     /// Its run has begun, has not ended, and nobody asked it to stop.
     pub working: bool,
+    pub revoked: bool,
     pub role: String,
     /// Its permission for this tool's app: "read", "write", or none.
     pub permission: Option<String>,
@@ -36,6 +37,9 @@ pub struct Agent {
 
 /// `Err` holds the reason, in words the agent can pass on.
 pub fn allowed(tool: &Tool, agent: &Agent, settings: &Settings) -> Result<(), String> {
+    if agent.revoked {
+        return Err("the founder has switched this agent off".into());
+    }
     if !agent.working {
         return Err("this run is not active, so it can't use tools".into());
     }
@@ -57,6 +61,20 @@ pub fn allowed(tool: &Tool, agent: &Agent, settings: &Settings) -> Result<(), St
         return Err(format!("{} needs the founder's approval, and approvals are not built yet", tool.name));
     }
     Ok(())
+}
+
+/// Did the founder type this address? They may leave out "https://". Nothing may be added to what they typed.
+pub fn typed(text: &str, address: &str) -> bool {
+    let same = |word: &str| same_address(word, address) || same_address(&format!("https://{word}"), address);
+    text.split_whitespace().any(|word| {
+        // "(see a.org/x)," gives a.org/x, but a bracket can also belong to the address: a.org/Pune_(city)
+        same(word) || word.split(|c: char| "<>()[]\"'`".contains(c)).any(|part| same(part.trim_end_matches(['.', ',', ';', ':', '!', '?'])))
+    })
+}
+
+/// The same page, letter for letter once both are written the standard way.
+pub fn same_address(one: &str, other: &str) -> bool {
+    matches!((Url::parse(one), Url::parse(other)), (Ok(a), Ok(b)) if a == b)
 }
 
 /// Covers the site's subdomains too: blocking example.com also blocks shop.example.com.
@@ -87,7 +105,7 @@ mod tests {
     use crate::tools;
 
     fn ask(tool: &str, role: &str, permission: Option<&str>) -> Result<(), String> {
-        let agent = Agent { working: true, role: role.into(), permission: permission.map(Into::into) };
+        let agent = Agent { revoked: false, working: true, role: role.into(), permission: permission.map(Into::into) };
         allowed(&tools::load().unwrap()[tool], &agent, &Settings::default())
     }
 
@@ -117,14 +135,32 @@ mod tests {
 
     #[test]
     fn pause_stops_everything() {
-        let agent = Agent { working: true, role: "Manager".into(), permission: None };
+        let agent = Agent { revoked: false, working: true, role: "Manager".into(), permission: None };
         let settings = Settings { paused: true, ..Default::default() };
         assert!(allowed(&tools::load().unwrap()["search_web"], &agent, &settings).is_err());
     }
 
     #[test]
+    fn a_revoked_agent_has_no_tools() {
+        let agent = Agent { revoked: true, working: true, role: "Manager".into(), permission: None };
+        let why = allowed(&tools::load().unwrap()["search_web"], &agent, &Settings::default()).unwrap_err();
+        assert!(why.contains("switched this agent off"));
+    }
+
+    #[test]
+    fn only_the_exact_address_the_founder_typed() {
+        let text = "Look at (https://a.org/x?p=1), example.com/pricing. And b.org! Or https://c.org/Pune_(city)";
+        for url in ["https://a.org/x?p=1", "https://example.com/pricing", "https://b.org/", "https://c.org/Pune_(city)"] {
+            assert!(typed(text, url), "{url}");
+        }
+        for url in ["https://a.org/x?p=1&data=secret", "https://a.org/", "https://b.org/secret", "https://secret.b.org/", "https://evil.com"] {
+            assert!(!typed(text, url), "{url}");
+        }
+    }
+
+    #[test]
     fn a_run_that_is_over_has_no_tools() {
-        let agent = Agent { working: false, role: "Manager".into(), permission: None };
+        let agent = Agent { revoked: false, working: false, role: "Manager".into(), permission: None };
         assert!(allowed(&tools::load().unwrap()["search_web"], &agent, &Settings::default()).is_err());
     }
 

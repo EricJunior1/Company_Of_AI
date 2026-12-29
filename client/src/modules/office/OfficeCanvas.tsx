@@ -112,7 +112,8 @@ export default function OfficeCanvas({
   const [called, setCalled] = useState<{ id: AgentId; n: number } | null>(null);
   const calls = useRef(0);
   const [opened, setOpened] = useState<AgentId | null>(null); // whose sheet is out
-  const { team, loaded, settingsOf, save } = useAgentSettings();
+  const { team, loaded, settingsOf, save, isRevoked, revoke } =
+    useAgentSettings();
   const openedAgent = team.find((a) => a.id === opened);
   const [showStats, setShowStats] = useState(false);
   const [blockout, setBlockout] = useState(false); // ?blockout shows the old code-built room
@@ -316,6 +317,8 @@ export default function OfficeCanvas({
           agent={openedAgent}
           saved={settingsOf(openedAgent.id)}
           onSave={(settings) => save(openedAgent.id, settings)}
+          revoked={isRevoked(openedAgent.id)}
+          onRevoke={(off) => revoke(openedAgent.id, off)}
           onClose={() => setOpened(null)}
         />
       )}

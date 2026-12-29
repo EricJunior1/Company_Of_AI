@@ -14,7 +14,7 @@ from uuid import UUID, uuid5
 from psycopg.types.json import Jsonb
 from temporalio import activity
 
-from agent import Agent, Decision, PastStep, Run, ToolFailed, ToolResult
+from agent import Agent, Decision, PastStep, Place, Run, ToolFailed, ToolResult
 from database import Connection, Pool, as_tenant
 
 MAX_TRIES = 10
@@ -120,7 +120,8 @@ class Steps:
             status = "done"
             try:
                 call_id = uuid5(UUID(step.ref.run), f"{step.turn}:{step.place}")
-                result = await self.agent.use(run, row["tool"], row["input"], call_id)
+                at = Place(call_id, step.turn, step.place)
+                result = await self.agent.use(run, row["tool"], row["input"], at)
             except ToolFailed as error:
                 status, result = "failed", ToolResult(str(error))
             except Exception:
@@ -144,7 +145,9 @@ class Steps:
 async def load(db: Connection, ref: RunRef) -> Run:
     run = await (
         await db.execute(
-            "SELECT r.agent_id, r.task, a.role FROM runs r JOIN agents a ON a.id = r.agent_id WHERE r.id = %s",
+            """SELECT r.agent_id, r.task, v.role FROM runs r JOIN agent_versions v
+                 ON v.tenant_id = r.tenant_id AND v.agent_id = r.agent_id AND v.version = r.agent_version
+                WHERE r.id = %s""",
             (ref.run,),
         )
     ).fetchone()

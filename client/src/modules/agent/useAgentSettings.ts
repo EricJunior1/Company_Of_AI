@@ -4,7 +4,8 @@ import { toast } from "sonner";
 import { AGENTS, type AgentId } from "@/modules/office/agents";
 import { type AgentSettings, DEFAULT_VOICE, MODELS } from "./options";
 
-type Saved = Partial<Record<AgentId, AgentSettings>>;
+type Row = AgentSettings & { id: AgentId; revoked: boolean };
+type Saved = Partial<Record<AgentId, Partial<Row>>>;
 
 export function useAgentSettings() {
   const [saved, setSaved] = useState<Saved>({});
@@ -14,7 +15,7 @@ export function useAgentSettings() {
     fetch("/api/agents")
       .then(async (res) => {
         if (!res.ok) throw new Error(await res.text());
-        const rows: (AgentSettings & { id: AgentId })[] = await res.json();
+        const rows: Row[] = await res.json();
         setSaved(Object.fromEntries(rows.map((r) => [r.id, r])));
         setLoaded(true);
       })
@@ -40,10 +41,24 @@ export function useAgentSettings() {
       toast.error("Couldn't save. Try again.");
       return false;
     }
-    setSaved((s) => ({ ...s, [id]: settings }));
+    setSaved((s) => ({ ...s, [id]: { ...s[id], ...settings } }));
     toast.success(`${settings.name} is updated.`);
     return true;
   }, []);
 
-  return { team, loaded, settingsOf, save };
+  const isRevoked = (id: AgentId) => saved[id]?.revoked ?? false;
+
+  const revoke = async (id: AgentId, revoked: boolean) => {
+    const res = await fetch("/api/agents", {
+      method: "PATCH",
+      body: JSON.stringify({ id, revoked }),
+    }).catch(() => null);
+    if (!res?.ok) return void toast.error("Couldn't change it. Try again.");
+    setSaved((s) => ({ ...s, [id]: { ...s[id], revoked } }));
+    toast.success(
+      `${settingsOf(id).name} is switched ${revoked ? "off" : "on"}.`,
+    );
+  };
+
+  return { team, loaded, settingsOf, save, isRevoked, revoke };
 }

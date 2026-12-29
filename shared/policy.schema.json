@@ -7,11 +7,13 @@
     "Call": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["call_id", "tenant_id", "run_id", "tool", "args"],
+      "required": ["call_id", "tenant_id", "run_id", "turn", "place", "tool", "args"],
       "properties": {
         "call_id": { "type": "string", "format": "uuid", "description": "Made once per call and reused on a retry. A finished web call is then answered from what we saved, and nothing is paid twice" },
         "tenant_id": { "type": "string", "format": "uuid" },
-        "run_id": { "type": "string", "format": "uuid", "description": "The run this is for. It must be active. Its row says which agent is calling and for which card" },
+        "run_id": { "type": "string", "format": "uuid", "description": "The run this is for. It must be active. Its row says which agent is calling, in which version, and for which card" },
+        "turn": { "type": "integer", "minimum": 1, "description": "With place: the step of the run this call belongs to (run_steps). It must be a tool step that has not ended" },
+        "place": { "type": "integer", "minimum": 1 },
         "tool": { "type": "string", "description": "A name from shared/tools.json" },
         "args": { "description": "SearchArgs for search_*, ReadArgs for read_page. For apps: what Composio's tool takes", "type": "object" }
       }
@@ -30,7 +32,7 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["url"],
-      "properties": { "url": { "type": "string", "maxLength": 2000 } }
+      "properties": { "url": { "type": "string", "maxLength": 2000, "description": "Once the run or its chat has read private data, only an address from its own search results, or one the founder typed" } }
     },
     "Page": {
       "type": "object",

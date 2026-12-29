@@ -98,7 +98,7 @@ Fill this in as each part is scaffolded.
   (add `--env-file .env` and `-- --ignored live_` for the real-E2B test).
 - Gateway: how to run, test and change its SQL is in `server/README.md`.
 - Policy server (holds the search and app keys, every tool call goes through it): how to run and test is in `server/README.md`. Its tests use fake providers and are free.
-- Agent runs (Temporal and the worker): `docker compose -f infra/docker-compose.yml up -d --wait` also starts Temporal (its page: http://localhost:8233). Then `cd infra/workers; uv run worker.py`, and `uv run practice.py` gives 3 agents free practice work. Tests (free): `uv run pytest`, many at once: `uv run load.py 1000`. How it works: `infra/workers/README.md`. The side panel is `client/src/modules/activity/`, its contract `shared/activity.schema.json`.
+- Agent runs (Temporal and the worker): `docker compose -f infra/docker-compose.yml up -d --wait` also starts Temporal (its page: http://localhost:8233). Then `cd infra/workers; uv run worker.py`, and `uv run practice.py` gives 3 agents free practice work. Tests (free): `uv run pytest`, many at once: `uv run load.py 1000`. How it works: `infra/workers/README.md`. Three real agents against the policies (under a cent, ask first): `server/README.md`. The side panel is `client/src/modules/activity/`, its contract `shared/activity.schema.json`.
 - Agent tools: who has which is in `shared/tools.json`, how they work in `agent/agents/tools/README.md`. Free tests: `cd agent/agents/test; uv run pytest test_tools.py`. `search_live.py` costs money, ask first.
 - Rebuild the E2B template: `cd agent/agents/test; uv run python ../../../infra/e2b/template.py`
 

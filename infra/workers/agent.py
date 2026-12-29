@@ -51,6 +51,15 @@ class Run:
     steps: list[PastStep]
 
 
+@dataclass(frozen=True)
+class Place:
+    """Which step of the run a tool call belongs to. server/policy asks for it."""
+
+    call_id: UUID  # the same when the step is tried again
+    turn: int
+    place: int
+
+
 class ToolFailed(Exception):
     """The tool answered that it did not work. The agent sees the reason and decides what to do."""
 
@@ -58,5 +67,5 @@ class ToolFailed(Exception):
 class Agent(Protocol):
     async def decide(self, run: Run) -> Decision: ...
 
-    async def use(self, run: Run, tool: str, input: dict[str, Any], call_id: UUID) -> ToolResult:
-        """Can be called twice for the same step, then with the same call_id."""
+    async def use(self, run: Run, tool: str, input: dict[str, Any], at: Place) -> ToolResult:
+        """Can be called twice for the same step, then with the same `at`."""

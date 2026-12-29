@@ -7,26 +7,20 @@ use sqlx::types::Json;
 use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
+use crate::caller::{self, Caller};
 use crate::error::Error;
 use crate::routes::{Answer, Call};
-use crate::rules::{self, Agent, Settings};
+use crate::rules::{self, Settings};
 use crate::tools::Tool;
 use crate::web::{Job, Page};
 
-type Tx = Transaction<'static, Postgres>;
+pub type Tx = Transaction<'static, Postgres>;
 
 pub enum Start {
     /// Go ahead. The job is only there for web tools.
     Run(Option<Job>, Settings),
     /// This exact call ran before: here is its answer.
     Saved(Answer),
-}
-
-/// Who is calling, read from the run's own row.
-struct Caller {
-    agent_id: Uuid,
-    card_id: Option<Uuid>,
-    agent: Agent,
 }
 
 async fn as_tenant(pool: &PgPool, tenant: Uuid) -> Result<Tx, sqlx::Error> {
@@ -44,38 +38,24 @@ pub async fn start(pool: &PgPool, call: &Call, tool: Option<&Tool>) -> Result<St
     sqlx::query!("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", lock).execute(&mut *tx).await?;
 
     // After the lock: a permission that was taken away while we waited counts.
-    let caller = find_caller(&mut tx, call, tool).await?;
+    let caller = match caller::find(&mut tx, call, tool).await {
+        Err(Error::Refused(why)) => {
+            audit(&mut tx, call, None, Some(&why)).await?;
+            tx.commit().await?;
+            return Err(Error::Refused(why));
+        }
+        found => found?,
+    };
     let decision = decide(&mut tx, call, tool, &caller).await;
     match &decision {
         Ok(Start::Saved(_)) => {}
-        Ok(Start::Run(..)) => audit(&mut tx, call, &caller, None).await?,
+        Ok(Start::Run(..)) => audit(&mut tx, call, Some(&caller), None).await?,
         // a refusal is written down too
-        Err(Error::Refused(why) | Error::OverBudget(why)) => audit(&mut tx, call, &caller, Some(why)).await?,
+        Err(Error::Refused(why) | Error::OverBudget(why) | Error::BadRequest(why)) => audit(&mut tx, call, Some(&caller), Some(why)).await?,
         Err(_) => return decision, // nothing to keep
     }
     tx.commit().await?;
     decision
-}
-
-async fn find_caller(tx: &mut Tx, call: &Call, tool: Option<&Tool>) -> Result<Caller, Error> {
-    let app = tool.and_then(|t| t.app.clone()).unwrap_or_default();
-    sqlx::query!(
-        "SELECT r.agent_id, r.card_id, a.role, p.level AS \"level?\",
-                (r.status <> 'queued' AND r.ended_at IS NULL AND r.stop_requested_at IS NULL) AS \"working!\"
-           FROM runs r JOIN agents a ON a.tenant_id = r.tenant_id AND a.id = r.agent_id
-           LEFT JOIN agent_permissions p ON p.tenant_id = a.tenant_id AND p.agent_id = a.id AND p.app = $2
-          WHERE r.id = $1",
-        call.run_id,
-        app
-    )
-    .fetch_optional(&mut **tx)
-    .await?
-    .map(|row| Caller {
-        agent_id: row.agent_id,
-        card_id: row.card_id,
-        agent: Agent { working: row.working, role: row.role, permission: row.level },
-    })
-    .ok_or_else(|| Error::Refused("this company has no such run".into()))
 }
 
 async fn decide(tx: &mut Tx, call: &Call, tool: Option<&Tool>, caller: &Caller) -> Result<Start, Error> {
@@ -96,16 +76,24 @@ async fn decide(tx: &mut Tx, call: &Call, tool: Option<&Tool>, caller: &Caller) 
     {
         return Ok(Start::Saved(saved));
     }
+    if let Some(Job::Read { url }) = &job
+        && caller.read_private
+    {
+        caller::check_address(tx, caller, url).await?;
+    }
     let most_usd = job.as_ref().map_or(0.0, Job::most_usd); // app calls are free up to Composio's plan
     check_budget(tx, call, caller, &settings, most_usd).await?;
     reserve(tx, call, caller, job.as_ref(), most_usd).await?;
+    if tool.app.is_some() {
+        caller::mark_private(tx, caller).await?; // before the call runs, so a crash can't lose it
+    }
     Ok(Start::Run(job, settings))
 }
 
 /// The answer of an earlier try with the same call id, if there is one.
 async fn earlier(tx: &mut Tx, call: &Call, caller: &Caller, job: &Job) -> Result<Option<Answer>, Error> {
     let Some(row) = sqlx::query!(
-        "SELECT w.agent_id, w.tool, w.query, w.status, w.provider, w.pages AS \"pages: Json<Vec<Page>>\", u.usd::float8 AS \"usd!\",
+        "SELECT w.run_id, w.tool, w.query, w.status, w.provider, w.pages AS \"pages: Json<Vec<Page>>\", u.usd::float8 AS \"usd!\",
                 w.created_at > now() - interval '3 minutes' AS \"recent!\"
            FROM web_calls w JOIN usage u ON u.tenant_id = w.tenant_id AND u.id = w.id WHERE w.id = $1",
         call.call_id
@@ -115,7 +103,7 @@ async fn earlier(tx: &mut Tx, call: &Call, caller: &Caller, job: &Job) -> Result
     else {
         return Ok(None);
     };
-    if row.agent_id != caller.agent_id || row.tool != call.tool || row.query != job.what() {
+    if row.run_id != Some(caller.run_id) || row.tool != call.tool || row.query != job.what() {
         return Err(Error::BadRequest("this call_id was used for a different call".into()));
     }
     match row.status.as_str() {
@@ -166,31 +154,45 @@ async fn check_budget(tx: &mut Tx, call: &Call, caller: &Caller, settings: &Sett
     Ok(())
 }
 
-/// Counts the most the call can cost from now on, and shows the search as running.
+/// The same call id again is a retry of the same call. For another call it is refused, or it would erase what
+/// the first one cost. Counts the most the call can cost from now on, and shows the search as running.
 async fn reserve(tx: &mut Tx, call: &Call, caller: &Caller, job: Option<&Job>, most_usd: f64) -> Result<(), Error> {
-    sqlx::query!(
-        "INSERT INTO usage (tenant_id, id, agent_id, card_id, kind, name, usd)
-         VALUES ($1, $2, $3, $4, 'tool', $5, $6::float8::numeric)
-         ON CONFLICT (tenant_id, id) DO UPDATE SET usd = EXCLUDED.usd, reserved = true",
+    let reserved = sqlx::query!(
+        "INSERT INTO usage (tenant_id, id, agent_id, card_id, kind, name, usd, run_id, agent_version, turn, place)
+         VALUES ($1, $2, $3, $4, 'tool', $5, $6::float8::numeric, $7, $8, $9, $10)
+         ON CONFLICT (tenant_id, id) DO UPDATE SET usd = EXCLUDED.usd, reserved = true
+          WHERE usage.run_id = EXCLUDED.run_id AND usage.name = EXCLUDED.name",
         call.tenant_id,
         call.call_id,
         caller.agent_id,
         caller.card_id,
         call.tool,
-        most_usd
+        most_usd,
+        caller.run_id,
+        caller.version,
+        call.turn,
+        call.place
     )
     .execute(&mut **tx)
     .await?;
+    if reserved.rows_affected() == 0 {
+        return Err(Error::BadRequest("this call_id was used for a different call".into()));
+    }
     if let Some(job) = job {
         sqlx::query!(
-            "INSERT INTO web_calls (tenant_id, id, agent_id, card_id, tool, query) VALUES ($1, $2, $3, $4, $5, $6)
+            "INSERT INTO web_calls (tenant_id, id, agent_id, card_id, tool, query, run_id, agent_version, turn, place)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
              ON CONFLICT (tenant_id, id) DO UPDATE SET status = 'running', error = NULL, finished_at = NULL",
             call.tenant_id,
             call.call_id,
             caller.agent_id,
             caller.card_id,
             call.tool,
-            job.what()
+            job.what(),
+            caller.run_id,
+            caller.version,
+            call.turn,
+            call.place
         )
         .execute(&mut **tx)
         .await?;
@@ -199,15 +201,18 @@ async fn reserve(tx: &mut Tx, call: &Call, caller: &Caller, job: Option<&Job>, m
 }
 
 /// The arguments stay out of the log: they can hold private words. Web searches are in web_calls.
-async fn audit(tx: &mut Tx, call: &Call, caller: &Caller, refused: Option<&str>) -> Result<(), sqlx::Error> {
+/// No caller: the company has no such run. Nothing is written when there is no such company either.
+async fn audit(tx: &mut Tx, call: &Call, caller: Option<&Caller>, refused: Option<&str>) -> Result<(), sqlx::Error> {
     sqlx::query!(
-        "INSERT INTO audit_log (tenant_id, actor, action, decision, reason, detail) VALUES ($1, $2, $3, $4, $5, $6)",
+        "INSERT INTO audit_log (tenant_id, actor, action, decision, reason, detail)
+         SELECT id, $2, $3, $4, $5, $6 FROM tenants WHERE id = $1",
         call.tenant_id,
-        format!("agent:{}", caller.agent_id),
+        caller.map_or("unknown".into(), |c| format!("agent:{}", c.agent_id)),
         call.tool,
         if refused.is_some() { "refused" } else { "allowed" },
         refused.unwrap_or_default(),
-        json!({ "call_id": call.call_id, "run_id": call.run_id, "card_id": caller.card_id })
+        json!({ "call_id": call.call_id, "run_id": call.run_id, "version": caller.map(|c| c.version), "turn": call.turn, "place": call.place,
+                "card_id": caller.map(|c| c.card_id) })
     )
     .execute(&mut **tx)
     .await?;

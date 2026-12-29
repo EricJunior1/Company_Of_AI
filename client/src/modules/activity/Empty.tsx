@@ -34,6 +34,10 @@ export function Empty({
     }).catch(() => null);
     setBusy(false);
     if (res?.ok) onSent?.();
+    else if (res?.status === 409)
+      toast.error(
+        `${who.name} is switched off. Click them in the office to switch them on.`,
+      );
     else toast.error("Couldn't send it. Try again.");
   };
 

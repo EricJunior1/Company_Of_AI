@@ -39,7 +39,7 @@ class FakePolicy:
 
 def use(fake, role="Researcher", permissions=None, caller=None):
     policy = Policy("http://policy", "t", transport=httpx.MockTransport(fake))
-    caller = caller or Caller(tenant_id=uuid4(), run_id=uuid4())
+    caller = caller or Caller(tenant_id=uuid4(), run_id=uuid4(), turn=1, place=1)
     return {t.name: t for t in tools_for(policy, caller, role, permissions or {})}
 
 
@@ -78,11 +78,18 @@ def test_the_same_question_is_paid_once():
 
 
 def test_a_retry_uses_the_same_call_ids():
-    fake, caller = FakePolicy(), Caller(tenant_id=uuid4(), run_id=uuid4())
+    fake, caller = FakePolicy(), Caller(tenant_id=uuid4(), run_id=uuid4(), turn=1, place=1)
     for call_id in ("call_1", "call_1", "call_2"):
         run(use(fake, caller=caller)["search"], topics("aa", "bb"), call_id)
     ids = [c["call_id"] for c in fake.asked]
     assert set(ids[0:2]) == set(ids[2:4]) and len(set(ids)) == 4
+
+
+def test_a_model_that_reuses_its_ids_gets_a_new_call_every_turn():
+    fake, run_id = FakePolicy(), uuid4()
+    for turn in (1, 2):
+        run(use(fake, caller=Caller(tenant_id=uuid4(), run_id=run_id, turn=turn, place=1))["search"], topics("aa"), "call_1")
+    assert len({c["call_id"] for c in fake.asked}) == 2
 
 
 @pytest.mark.parametrize("args", [topics(*"abcdef"), topics(), topics("ok", source="patents"),

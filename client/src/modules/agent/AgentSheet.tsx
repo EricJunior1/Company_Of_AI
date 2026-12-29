@@ -24,6 +24,8 @@ export function AgentSheet({
   agent,
   saved,
   onSave,
+  revoked,
+  onRevoke,
   onClose,
 }: {
   agent: AgentLook;
@@ -31,10 +33,14 @@ export function AgentSheet({
   saved: AgentSettings;
   /** resolves to false if it could not be saved */
   onSave: (settings: AgentSettings) => Promise<boolean>;
+  /** switched off: does no work and has no tools */
+  revoked: boolean;
+  onRevoke: (revoked: boolean) => Promise<void>;
   onClose: () => void;
 }) {
   const [form, setForm] = useState(saved);
   const [busy, setBusy] = useState(false);
+  const [switching, setSwitching] = useState(false);
   const change = (part: Partial<AgentSettings>) =>
     setForm((f) => ({ ...f, ...part }));
 
@@ -58,6 +64,12 @@ export function AgentSheet({
     const next = { ...form, name, instructions: form.instructions.trim() };
     if (await onSave(next)) setForm(next);
     setBusy(false);
+  };
+
+  const flip = async () => {
+    setSwitching(true);
+    await onRevoke(!revoked);
+    setSwitching(false);
   };
 
   return (
@@ -200,6 +212,27 @@ export function AgentSheet({
               No apps connected yet
             </p>
           </div>
+        </section>
+
+        <section className="flex items-center gap-4 border-t border-neutral-300 py-3">
+          <div className="min-w-0 flex-1">
+            <h3 className="text-[13px] font-medium text-neutral-900">
+              {revoked ? "Switched off" : "Switched on"}
+            </h3>
+            <p className="mt-0.5 text-[13px] leading-snug text-neutral-600">
+              {revoked
+                ? `${saved.name} does no work and can't use any tool.`
+                : `Switching off stops all work of ${saved.name} and takes away every tool.`}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={flip}
+            disabled={switching}
+            className={`h-9 shrink-0 cursor-pointer rounded-xl border border-neutral-300 px-3.5 text-[13px] font-medium transition-colors hover:bg-neutral-100 disabled:cursor-default disabled:text-neutral-600 ${revoked ? "text-neutral-900" : "text-red-600"} ${ring}`}
+          >
+            {revoked ? "Switch on" : "Switch off"}
+          </button>
         </section>
       </div>
 

@@ -11,12 +11,12 @@ import re
 import sys
 from pathlib import Path
 from typing import Any
-from uuid import UUID, uuid4
+from uuid import uuid4
 
 import psycopg
 from dotenv import load_dotenv
 
-from agent import Decision, Run, ToolCall, ToolFailed, ToolResult
+from agent import Decision, Place, Run, ToolCall, ToolFailed, ToolResult
 from database import Connection, as_tenant, make_pool
 
 ANSWER = "This was a practice run: no model was asked and nothing was really looked up."
@@ -54,7 +54,7 @@ class PracticeAgent:
         ]
         return Decision(f"Round {turn}: {len(calls)} to look up", calls)
 
-    async def use(self, run: Run, tool: str, input: dict[str, Any], call_id: UUID) -> ToolResult:
+    async def use(self, run: Run, tool: str, input: dict[str, Any], at: Place) -> ToolResult:
         await asyncio.sleep(self.pace)
         query = input["query"]
         if query.endswith(".3"):
