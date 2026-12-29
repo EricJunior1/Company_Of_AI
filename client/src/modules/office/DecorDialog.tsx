@@ -36,7 +36,7 @@ export function DecorDialog({
       role="dialog"
       aria-labelledby="decor-title"
       tabIndex={-1}
-      className="absolute top-4 right-4 z-20 flex max-h-[calc(100%-2rem)] w-84 flex-col rounded-2xl border border-neutral-300 bg-white outline-none transition duration-300 motion-reduce:transition-none starting:translate-x-4 starting:opacity-0"
+      className="absolute top-2 right-4 z-20 flex max-h-[calc(100%-1.5rem)] w-84 flex-col rounded-2xl border border-neutral-300 bg-white outline-none transition duration-300 motion-reduce:transition-none starting:translate-x-4 starting:opacity-0"
     >
       <header className="flex items-start justify-between pt-4 pr-3 pb-3 pl-5">
         <div>

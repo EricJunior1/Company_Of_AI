@@ -87,6 +87,10 @@ const INFO: Record<string, { title: string; body: string }> = {
     title: "Agenda",
     body: "Topics for this meeting. Later: written by the manager agent.",
   },
+  pm: {
+    title: "Product room",
+    body: "The product manager's glass office.",
+  },
   manager: { title: "Manager room", body: "The manager agent's glass office." },
 };
 

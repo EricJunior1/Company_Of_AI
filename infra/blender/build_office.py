@@ -20,24 +20,26 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 from office_lib import (  # noqa: E402
-    REPO, WALL_H, WALL_T, box, cyl, disc, finish, group, laptop, log, office_chair, plane, plant, sphere, _obj,
+    REPO, WALL_H, WALL_T, box, cyl, disc, finish, flat, group, laptop, log, office_chair, plane, plant, sphere, _obj,
 )
 import bmesh  # noqa: E402
-from decor_items import file_cabinet  # noqa: E402
+from decor_items import file_cabinet, olive_tree  # noqa: E402
 
 FLOOR = 10.4
 H = FLOOR / 2
 T = WALL_T / 2
 MGR = {"x0": H, "x1": H + 4.2, "z0": -H, "z1": -H + 4.3}
+PM = {"x0": H, "x1": MGR["x1"], "z0": MGR["z1"], "z1": H}  # product manager: in front of the manager, up to the front edge
 WALL_Z = -FLOOR / 2 + WALL_T + 0.02 - 0.15
+
+flat("pink", "#ee9cb4", 0.7)  # flowers
 
 # ---------------------------------------------------------------- build
 log("geometry")
 # shell: floor
 with group(name="floor"):
-    box((FLOOR, 0.4, FLOOR), (0, -0.2, 0), mat="floor", r=0.12, segs=3)
-    box((MGR["x1"] - MGR["x0"] + 0.4, 0.4, MGR["z1"] - MGR["z0"]),
-        ((MGR["x0"] + MGR["x1"]) / 2 - 0.2, -0.2, (MGR["z0"] + MGR["z1"]) / 2), mat="floor_mgr", r=0.12, segs=3)
+    # one slab for the shared office, the manager and the product manager
+    box((MGR["x1"] + H, 0.4, FLOOR), ((MGR["x1"] - H) / 2, -0.2, 0), mat="floor", r=0.12, segs=3)
 
 
 def wall(name, a, b):
@@ -64,16 +66,15 @@ wall("wall_back", (-H - T, -H), (MGR["x1"] + T, -H))
 # side wall (cut-away) never exposes a face that was in shadow inside the other wall during the bake
 wall("wall_left", (-H, -H + T), (-H, H + T))
 side_window("wall_left", -H + T + 0.02, 1.2, 1)
-wall("wall_right", (H, MGR["z1"]), (H, H + T))
-side_window("wall_right", H - T - 0.02, 2.2, -1)
-wall("wall_mgr", (MGR["x1"], -H + T), (MGR["x1"], MGR["z1"] + T))
+wall("wall_mgr", (MGR["x1"], -H + T), (MGR["x1"], H + T))
+side_window("wall_mgr", MGR["x1"] - T - 0.02, 2.2, -1)
 
 
-def glass_frames(a, b, door_at=None):
+def glass_frames(a, b, door_at=None, posts=None):
     dx, dz = b[0] - a[0], b[1] - a[1]
     ln = math.hypot(dx, dz)
     rot = -math.atan2(dz, dx)
-    posts = max(2, round(ln / 1.4) + 1)
+    posts = posts or max(2, round(ln / 1.4) + 1)
     with group(((a[0] + b[0]) / 2, 0, (a[1] + b[1]) / 2), (0, rot, 0)):
         for y in (0.03, WALL_H - 0.03):
             box((ln, 0.06, 0.07), (0, y, 0), mat="frame")
@@ -91,6 +92,8 @@ def glass_frames(a, b, door_at=None):
 with group(name="glass_frames"):
     glass_frames((H, MGR["z1"]), (H, MGR["z0"] + T), 0.25)
     glass_frames((MGR["x0"], MGR["z1"]), (MGR["x1"], MGR["z1"]))
+    glass_frames((H, PM["z1"]), (H, PM["z0"]), 0.5, posts=2)
+    glass_frames((PM["x0"], PM["z1"]), (PM["x1"], PM["z1"]), posts=2)  # few posts: this one is closest to the camera
 
 # back wall items
 with group((-0.55, 1.8, WALL_Z), name="obj_plan"):
@@ -161,6 +164,44 @@ with group((CX, 0, CZ), name="obj_manager"):
             _obj(bm, "print", (0, 0, 0), (0, 0, math.pi / 2), 1.0)
     plant((-1.6, 0, -1.65), 0.95)
 
+
+
+def flower_pot(pos, petals, scale=1.0):
+    """A small pot with a round bunch of flowers."""
+    with group(pos, scale=scale):
+        cyl(0.11, 0.08, 0.17, (0, 0.085, 0), mat="pot", segs=12)
+        sphere(0.13, (0, 0.25, 0), mat="leaf", segs=8, rings=5, scale=(1, 0.75, 1))
+        for i in range(7):
+            a = i * 2.4
+            k = 0.045 + (i % 3) * 0.035
+            sphere(0.045, (math.sin(a) * k, 0.38 - k * 0.7, math.cos(a) * k), mat=petals if i % 3 else "cream", segs=6, rings=4)
+
+
+# product manager room: one table, one chair, a computer, and plants around them
+with group(((PM["x0"] + PM["x1"]) / 2, 0, (PM["z0"] + PM["z1"]) / 2), name="obj_pm"):
+    with group((0.35, 0, -0.75)):
+        box((2.1, 0.06, 0.95), (0, 0.76, 0), mat="white", r=0.025)
+        for x in (-0.98, 0.98):
+            box((0.06, 0.74, 0.85), (x, 0.37, 0), mat="white", r=0.015)
+        box((1.9, 0.4, 0.03), (0, 0.53, -0.36), mat="white", r=0.01)
+        with group((0, 0.79, -0.18)):  # computer, its screen towards the front
+            cyl(0.03, 0.04, 0.24, (0, 0.12, 0), mat="metal_dark", segs=10)
+            box((0.3, 0.015, 0.2), (0, 0.008, 0), mat="metal_dark", r=0.006)
+            box((0.86, 0.52, 0.035), (0, 0.48, 0), mat="frame", r=0.012)
+            box((0.48, 0.018, 0.15), (0, 0.01, 0.34), mat="keyboard", r=0.006)
+            box((0.07, 0.02, 0.11), (0.36, 0.01, 0.34), mat="keyboard", r=0.008)
+        flower_pot((-0.8, 0.79, -0.18), "pink")
+        flower_pot((0.8, 0.79, -0.18), "lilac", 0.9)
+        office_chair((0.05, 0, 1.0), math.pi - 0.25)
+    plant((-1.5, 0, -2.45), 0.95)
+    with group((1.6, 0, -2.5), scale=0.72):
+        olive_tree()
+    plant((1.6, 0, 2.45), 0.8)
+    with group((-0.3, 0, 2.68)):  # a low planter along the front glass
+        box((2.0, 0.34, 0.36), (0, 0.17, 0), mat="wood", r=0.02)
+        for i in range(5):
+            flower_pot((-0.8 + i * 0.4, 0.2, 0), "pink" if i % 2 else "yellow", 1.05)
+
 # round table corner (static furniture)
 with group((-2.55, 0, 1.9)):
     disc(1.75, (0, 0.006, 0))
@@ -210,7 +251,7 @@ plant((4.4, 0, 4.4), 1.0)
 
 finish(
     REPO / "client" / "public" / "models" / "office.glb",
-    {"shell": ["floor", "wall_back", "wall_left", "wall_right", "wall_mgr", "glass_frames"], "props": ["*rest"]},
+    {"shell": ["floor", "wall_back", "wall_left", "wall_mgr", "glass_frames"], "props": ["*rest"]},
     cx=1.8,
     blend_name="office",
 )

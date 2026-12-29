@@ -8,7 +8,8 @@
 import { RoundedBox, useGLTF } from "@react-three/drei";
 import { type ThreeEvent, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { Group, MeshBasicMaterial } from "three";
+import { type Group, type MeshBasicMaterial, PlaneGeometry } from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { useBakedMeshes, useCutaway } from "./baked";
 import { Clock } from "./Clock";
 import { Label } from "./Label";
@@ -24,7 +25,7 @@ import {
 
 const URL = "/models/decor/room.glb";
 const LEFT_ONLY = ["wall_left"];
-const RIGHT_ONLY = ["wall_right", "wall_mgr"];
+const RIGHT_ONLY = ["wall_mgr"];
 
 // layout constants (must match build_office.py / Room.tsx)
 const FLOOR = 10.4;
@@ -33,6 +34,7 @@ const WALL_T = 0.3;
 const H = FLOOR / 2;
 const T = WALL_T / 2;
 const MGR = { x0: H, x1: H + 4.2, z0: -H, z1: -H + 4.3 };
+const PM = { x0: H, x1: MGR.x1, z0: MGR.z1, z1: H }; // product manager
 const WALL_Z = -FLOOR / 2 + WALL_T + 0.02 - 0.15;
 const CX = (MGR.x0 + MGR.x1) / 2;
 const CZ = (MGR.z0 + MGR.z1) / 2;
@@ -57,6 +59,10 @@ const OBJECTS: Record<
   obj_desk: {
     id: "desk",
     label: { text: "Build", dot: "#3d6bff", at: [0.9, 2.0, 0.9] },
+  },
+  obj_pm: {
+    id: "pm",
+    label: { text: "Product", dot: "#a99be6", at: [7.65, 1.95, 1.2] },
   },
   obj_manager: {
     id: "manager",
@@ -241,6 +247,11 @@ function Screens() {
           </mesh>
         </group>
       ))}
+      {/* the product manager's computer */}
+      <mesh position={[6.75, 1.27, 0.34]}>
+        <planeGeometry args={[0.8, 0.46]} />
+        <meshBasicMaterial map={screen} toneMapped={false} />
+      </mesh>
     </group>
   );
 }
@@ -255,7 +266,7 @@ function Windows({
   const sky = useMemo(() => canvasTexture(256, 160, drawWindow), []);
   const wins = [
     { ref: left, x: -H + T + 0.02, z: 1.2, r: Math.PI / 2 },
-    { ref: right, x: H - T - 0.02, z: 2.2, r: -Math.PI / 2 },
+    { ref: right, x: PM.x1 - T - 0.02, z: 2.2, r: -Math.PI / 2 },
   ];
   return (
     <>
@@ -276,37 +287,46 @@ function Windows({
   );
 }
 
-/** Two glass walls of the manager room: plain transparency, no refraction (cheap). */
+/** The glass walls of the manager's and the product manager's room: [from, to] as [x, z]. */
+const PANES: [[number, number], [number, number]][] = [
+  [
+    [H, PM.z1],
+    [H, MGR.z0 + T],
+  ], // between them and the shared office
+  [
+    [MGR.x0, MGR.z1],
+    [MGR.x1, MGR.z1],
+  ], // between the two rooms
+  [
+    [PM.x0, PM.z1],
+    [PM.x1, PM.z1],
+  ], // front
+];
+
+/** Plain transparency, no refraction (cheap), and all panes in one draw call. */
 function GlassPanes() {
-  const panes: { key: string; a: [number, number]; b: [number, number] }[] = [
-    { key: "between", a: [H, MGR.z1], b: [H, MGR.z0 + T] },
-    { key: "front", a: [MGR.x0, MGR.z1], b: [MGR.x1, MGR.z1] },
-  ];
+  const glass = useMemo(
+    () =>
+      mergeGeometries(
+        PANES.map(([a, b]) =>
+          new PlaneGeometry(Math.hypot(b[0] - a[0], b[1] - a[1]), WALL_H)
+            .rotateY(-Math.atan2(b[1] - a[1], b[0] - a[0]))
+            .translate((a[0] + b[0]) / 2, WALL_H / 2, (a[1] + b[1]) / 2),
+        ),
+      ),
+    [],
+  );
   return (
-    <>
-      {panes.map(({ key, a, b }) => {
-        const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
-        const rot = -Math.atan2(b[1] - a[1], b[0] - a[0]);
-        return (
-          <mesh
-            key={key}
-            position={[(a[0] + b[0]) / 2, WALL_H / 2, (a[1] + b[1]) / 2]}
-            rotation={[0, rot, 0]}
-            renderOrder={2}
-          >
-            <planeGeometry args={[len, WALL_H]} />
-            <meshBasicMaterial
-              color="#cfe3ef"
-              transparent
-              opacity={0.18}
-              depthWrite={false}
-              side={2}
-              toneMapped={false}
-            />
-          </mesh>
-        );
-      })}
-    </>
+    <mesh geometry={glass} renderOrder={2}>
+      <meshBasicMaterial
+        color="#cfe3ef"
+        transparent
+        opacity={0.18}
+        depthWrite={false}
+        side={2}
+        toneMapped={false}
+      />
+    </mesh>
   );
 }
 

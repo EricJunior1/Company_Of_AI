@@ -12,7 +12,7 @@ type Shape = {
 };
 
 const H = 5.35; // half the office floor, walls included
-const MGR = { x: 9.55, z: -0.75 }; // front corner of the manager's glass room
+const RIGHT = 9.55; // right edge: the glass rooms of the manager and the product manager
 
 export const ROOMS: Record<RoomId, { name: string; shape: Shape }> = {
   office: {
@@ -21,19 +21,15 @@ export const ROOMS: Record<RoomId, { name: string; shape: Shape }> = {
       floor: [
         [-H, -H],
         [-H, H],
-        [H, H],
-        [MGR.x, MGR.z],
-        [MGR.x, -H],
+        [RIGHT, H],
+        [RIGHT, -H],
       ],
       back: [
         [-H, -H],
-        [MGR.x, -H],
+        [RIGHT, -H],
       ],
       leftWall: [[-H, H]],
-      rightWall: [
-        [H, H],
-        [MGR.x, MGR.z],
-      ],
+      rightWall: [[RIGHT, H]],
     },
   },
   meeting: {

@@ -1,7 +1,7 @@
 "use client";
 
-// One agent: the body from agents.glb plus two soft arms. Standing still draws no frames. A blink, a turn or
-// a gesture draws frames only until it is over.
+// One agent: the body from agents.glb plus two soft arms, all covered in tiny feathers (feathers.ts).
+// Standing still draws no frames. A blink, a turn or a gesture draws frames only until it is over.
 import { useGLTF } from "@react-three/drei";
 import { useFrame, useThree } from "@react-three/fiber";
 import {
@@ -21,6 +21,7 @@ import {
 } from "three";
 import type { AgentLook, Moment } from "./agents";
 import { type ArmPose, armGeometry, bendArm, type Point } from "./arm";
+import { growFeathers } from "./feathers";
 import { Label } from "./Label";
 import type { Pose } from "./meeting";
 
@@ -78,7 +79,20 @@ export function Agent({
   const settled = useRef(false); // arms are in the rest pose
 
   const skin = materials[look.id] as MeshStandardMaterial;
+  skin.roughness = 1; // down does not shine
   const part = (name: string) => nodes[`${look.id}_${name}`] as Mesh;
+
+  const feathers = useMemo(() => {
+    const mesh = (name: string) => nodes[`${look.id}_${name}`] as Mesh;
+    const details = ["sign", "eye_l", "eye_r"].map(mesh);
+    return growFeathers(skin.color, mesh("body"), details);
+  }, [nodes, skin, look.id]);
+
+  useEffect(() => {
+    settled.current = false; // new feathers have not been laid on the arms yet
+    invalidate();
+    return () => feathers.dispose();
+  }, [feathers, invalidate]);
 
   useEffect(
     () => () => {
@@ -168,6 +182,7 @@ export function Agent({
       const { shoulder, arm, rest } = look;
       bendArm(arms[0], 1, shoulder, mixPose(rest, moment.left, k), arm);
       bendArm(arms[1], -1, shoulder, mixPose(rest, moment.right, k), arm);
+      feathers.follow(arms);
       settled.current = !gesture.current;
 
       const stretch = (moment.stretch ?? 0) * k;
@@ -255,6 +270,7 @@ export function Agent({
             material={skin}
           />
         ))}
+        <primitive object={feathers.mesh} />
         {look.id === "rox" && (
           <mesh
             ref={thumb}

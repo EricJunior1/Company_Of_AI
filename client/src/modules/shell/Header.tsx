@@ -25,8 +25,9 @@ export default function Header() {
   });
 
   if (full) return null;
+  // z-12: over the office and its loading cover (z-11), under every panel and dialog (z-15 and up)
   return (
-    <header className="pointer-events-none absolute inset-x-0 top-0 z-10 flex h-14 items-center justify-between px-5">
+    <header className="pointer-events-none absolute inset-x-0 top-0 z-12 flex h-14 items-center justify-between px-5">
       <nav aria-label="Breadcrumb" className="pointer-events-auto">
         <ol className="flex items-center gap-1.5 text-sm">
           <li className="text-neutral-600">Aikya</li>

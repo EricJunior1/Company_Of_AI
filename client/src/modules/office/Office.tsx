@@ -33,14 +33,12 @@ export default function Office({
 
   const dontAskAgain = () => sessionStorage.setItem(key, "yes");
 
+  // Not `isolate`: the decor dialog and the agent's sheet in here must be able to lie over the header (z-12)
   return (
-    <div
-      className="absolute inset-0 isolate overflow-hidden"
-      aria-busy={!ready}
-    >
+    <div className="absolute inset-0 overflow-hidden" aria-busy={!ready}>
       <OfficeCanvas onReady={setReady} />
       <output
-        className={`absolute inset-0 z-20 grid place-items-center bg-white transition-[opacity,visibility] duration-500 ${ready ? "invisible opacity-0" : ""}`}
+        className={`absolute inset-0 z-11 grid place-items-center bg-white transition-[opacity,visibility] duration-500 ${ready ? "invisible opacity-0" : ""}`}
       >
         {!ready && <span className="sr-only">Loading your office</span>}
         <div className={ready ? "" : "aikya-loading"}>

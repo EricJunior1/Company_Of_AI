@@ -13,6 +13,10 @@ const STEPS = 14; // rings from shoulder to hand
 const CAP = 5; // rings that close each end into a half ball
 const RINGS = STEPS + 1 + 2 * CAP;
 
+/** How the points are stored: ring after ring, from shoulder to hand (feathers.ts sits on them). */
+export const ARM_CORNERS = SEGMENTS;
+export const ARM_VERTICES = RINGS * SEGMENTS;
+
 export function armGeometry() {
   const geometry = new BufferGeometry();
   const count = RINGS * SEGMENTS;

@@ -93,7 +93,7 @@ export const AGENTS: AgentLook[] = [
     persona:
       "You are the product manager. You turn user needs into a clear plan, decide what comes first and write short, testable requirements.",
     color: "#c3abf0",
-    place: [-1.5, 0, -3.5],
+    place: [6.35, 0, 2.7],
     height: 1.44,
     shoulder: [0.33, 0.63, 0.1],
     arm: [0.055, 0.078, 0.088],

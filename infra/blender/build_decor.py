@@ -269,7 +269,7 @@ def bake_base():
     show_only(None)
     quality(2048, 128)
     fixed = [n for n in lib.FINAL if "__" not in n]
-    shell = ["floor", "wall_back", "wall_left", "wall_right", "wall_mgr", "glass_frames"]
+    shell = ["floor", "wall_back", "wall_left", "wall_mgr", "glass_frames"]
     sheets = {"shell": shell, "props": [n for n in fixed if n not in shell]}
     # bake both before dressing: the real colours must keep bouncing light around
     images = {sheet: lib.bake_sheet(sheet, names) for sheet, names in sheets.items()}
