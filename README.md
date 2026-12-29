@@ -69,7 +69,6 @@ New here? Each of these is small, needs no paid API key, and says when it is don
 |---|---|---|
 | [Say when the voice key is missing](https://github.com/ronitrai27/Company_Of_AI/issues/4) | Agent settings | TypeScript, React |
 | [Add a "page not found" page](https://github.com/ronitrai27/Company_Of_AI/issues/30) | The web app | Basic React |
-| [Warn before unsaved text is lost](https://github.com/ronitrai27/Company_Of_AI/issues/31) | The Vault | Basic React |
 | [Add more cities to the time zone list](https://github.com/ronitrai27/Company_Of_AI/issues/32) | Settings | A little TypeScript |
 | [Remove unused starter pictures](https://github.com/ronitrai27/Company_Of_AI/issues/33) | The web app | Git only |
 | [Write a backup and restore guide](https://github.com/ronitrai27/Company_Of_AI/issues/34) | The README | A little Docker, clear writing |
@@ -79,7 +78,6 @@ Want something bigger? These need some experience:
 | Issue | You will touch | Skills |
 |---|---|---|
 | [Save a picture of your office](https://github.com/ronitrai27/Company_Of_AI/issues/11) | The 3D office | React, a little Three.js |
-| [Add a new plant or painting](https://github.com/ronitrai27/Company_Of_AI/issues/12) | The 3D office | Blender, basic Python |
 | [Read PowerPoint files](https://github.com/ronitrai27/Company_Of_AI/issues/13) | Company documents | TypeScript, a little XML |
 | [Move through the toolbar with arrow keys](https://github.com/ronitrai27/Company_Of_AI/issues/6) | The 3D office | React, accessibility |
 | [Check Python code with Ruff](https://github.com/ronitrai27/Company_Of_AI/issues/7) | CI | Python, GitHub Actions |
