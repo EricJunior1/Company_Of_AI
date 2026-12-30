@@ -96,7 +96,7 @@ export const cleanSites = (lines: string[]) => [
   ),
 ];
 
-function isTimeZone(value: string) {
+export function isTimeZone(value: string) {
   try {
     new Intl.DateTimeFormat("en", { timeZone: value });
     return true;

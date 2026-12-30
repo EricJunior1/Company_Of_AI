@@ -30,6 +30,7 @@ export function Empty({
         id: crypto.randomUUID(),
         agent: who.id,
         text: `Hello ${who.name}!`,
+        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       }),
     }).catch(() => null);
     setBusy(false);

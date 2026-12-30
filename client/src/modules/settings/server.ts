@@ -15,6 +15,16 @@ export function loadSettings(tenantId: string): Promise<Settings | null> {
   });
 }
 
+/** Settings never saved: "Friday 17:00" still has to mean the founder's Friday, not the one in London. */
+export function startTimeZone(tenantId: string, timeZone: string) {
+  return asTenant(tenantId, (db) =>
+    db.query(
+      "INSERT INTO company_settings (tenant_id, settings) VALUES ($1, $2) ON CONFLICT DO NOTHING",
+      [tenantId, { timeZone }],
+    ),
+  );
+}
+
 export function saveSettings(me: Owner, settings: Settings) {
   return asTenant(me.tenantId, async (db) => {
     const { rows } = await db.query<{ settings: Partial<Settings> }>(
