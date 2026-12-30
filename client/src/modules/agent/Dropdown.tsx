@@ -94,7 +94,9 @@ export function Dropdown({
         }`}
       >
         {chosen?.icon}
-        <span className="font-medium text-neutral-900">{chosen?.name}</span>
+        <span className="truncate font-medium text-neutral-900">
+          {chosen?.name}
+        </span>
         <span className="min-w-0 flex-1 truncate text-neutral-600">
           {chosen?.note}
         </span>
@@ -128,7 +130,9 @@ export function Dropdown({
               }`}
             >
               {o.icon}
-              <span className="font-medium text-neutral-900">{o.name}</span>
+              <span className="truncate font-medium text-neutral-900">
+                {o.name}
+              </span>
               <span className="min-w-0 flex-1 truncate text-neutral-600">
                 {o.note}
               </span>
