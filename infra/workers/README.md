@@ -9,19 +9,36 @@ Three agents or thousands: each run is on its own. One can crash, wait or be sto
 | `dispatcher.py` | Sees new rows in `runs` and starts their workflow. Passes on Stop |
 | `workflow.py` | The loop of one run: decide, use tools, decide again, answer. Only ids, no data |
 | `steps.py` | What the loop does, saved in Postgres when it starts and when it ends |
-| `agent.py` | What an agent is to the worker: it decides, and it uses tools |
-| `practice.py` | An agent without a model, to try all this for free. The real Manager takes its place |
+| `context.py` | What an agent gets to know before it decides (chat, whiteboard, company), and where `add_card` saves a card |
+| `practice.py` | An agent without a model, to try all this for free: `uv run worker.py practice` |
+| `ask.py` | Ask the Manager something from the terminal |
 | `database.py` | Postgres, always as one company, as `worker_user`: it can save work, not change what agents may do |
+
+The agents themselves are in `agent/agents/`, one folder each. What an agent is to the worker: `agent/agents/shared/run.py`.
+`MayNotGoOn` (policy says no, or OpenAI has no money left) ends the run at once, and the founder reads why.
 
 Who owns what: Temporal knows **where** a run is, Postgres holds **everything else**. Temporal never sees a message or an email.
 
-## Try it
+## Run it
+
+Everything behind the web app with one command, from the repo root: Postgres, migrations, Temporal, the policy server and
+this worker. `OPENAI_API_KEY` and the app keys come from `.env`.
+
+```
+docker compose up -d --build worker
+docker compose logs -f worker
+```
+
+Then `cd client; pnpm dev`. Changed something in `agent/`, `infra/workers/` or `server/`? The same command again.
+
+## Try it for free, without a model
 
 ```
 docker compose -f infra/docker-compose.yml up -d --wait     # Postgres and Temporal (its page: http://localhost:8233)
+docker compose stop worker                                  # two workers would share the work
 uv run db/migrate.py
 cd infra/workers
-uv run worker.py                                            # leave it running
+uv run worker.py practice                                   # leave it running
 uv run practice.py                                          # in a second terminal: 3 agents start to work
 ```
 
