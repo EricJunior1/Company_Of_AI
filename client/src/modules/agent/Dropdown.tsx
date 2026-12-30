@@ -9,6 +9,7 @@ export function Dropdown({
   onChange,
   options,
   aria,
+  corners = "rounded-xl",
 }: {
   id: string;
   value: string;
@@ -16,6 +17,8 @@ export function Dropdown({
   options: { id: string; name: string; note?: string; icon?: ReactNode }[];
   /** its name, when there is no <label> for it */
   aria?: React.AriaAttributes;
+  /** how round the button and its list are, to match what is around it */
+  corners?: "rounded-xl" | "rounded-md";
 }) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0); // what Enter would pick
@@ -84,7 +87,7 @@ export function Dropdown({
         onClick={() => (open ? setOpen(false) : show())}
         onBlur={() => setOpen(false)}
         onKeyDown={onKeyDown}
-        className={`flex h-9 w-full cursor-pointer items-center gap-2 rounded-xl border bg-white px-3 text-left text-[13px] outline-none transition-colors focus-visible:border-neutral-900 ${
+        className={`flex h-9 w-full cursor-pointer items-center gap-2 ${corners} border bg-white px-3 text-left text-[13px] outline-none transition-colors focus-visible:border-neutral-900 ${
           open
             ? "border-neutral-900"
             : "border-neutral-300 hover:border-neutral-400"
@@ -107,7 +110,7 @@ export function Dropdown({
           id={`${id}-list`}
           role="listbox"
           tabIndex={-1}
-          className="absolute inset-x-0 top-full z-10 mt-1.5 max-h-56 origin-top overflow-y-auto rounded-xl border border-neutral-300 bg-white p-1 shadow-[0_12px_32px_rgba(0,0,0,0.12)] transition duration-150 ease-out motion-reduce:transition-none starting:-translate-y-1 starting:scale-[0.98] starting:opacity-0"
+          className={`absolute inset-x-0 top-full z-10 mt-1.5 max-h-56 origin-top overflow-y-auto ${corners} border border-neutral-300 bg-white p-1 shadow-[0_12px_32px_rgba(0,0,0,0.12)] transition duration-150 ease-out motion-reduce:transition-none starting:-translate-y-1 starting:scale-[0.98] starting:opacity-0`}
         >
           {options.map((o, i) => (
             // biome-ignore lint/a11y/useKeyWithClickEvents: the keys are handled by the button, which keeps focus
@@ -120,7 +123,7 @@ export function Dropdown({
               onMouseDown={(e) => e.preventDefault()} // the button keeps the focus
               onMouseEnter={() => setActive(i)}
               onClick={() => pick(i)}
-              className={`flex cursor-pointer items-center gap-2 rounded-lg px-2.5 py-1.5 text-[13px] ${
+              className={`flex cursor-pointer items-center gap-2 ${corners} px-2.5 py-1.5 text-[13px] ${
                 i === active ? "bg-neutral-100" : ""
               }`}
             >

@@ -2,6 +2,10 @@
 // Used by the browser (the settings page) and the server (to check what it is sent).
 // Contract: shared/company-settings.schema.json
 
+/** allow: agents do it and never ask. ask: they wait for a yes. never: they can't do it. */
+export type Mode = "allow" | "ask" | "never";
+const MODES: Mode[] = ["allow", "ask", "never"];
+
 export type Settings = {
   paused: boolean;
   timeZone: string;
@@ -13,16 +17,15 @@ export type Settings = {
   dailyUsd: number;
   warnAt: number;
   computerMinutes: number;
-  retries: number;
-  fixRounds: number;
   whenStuck: "manager" | "me";
-  drafts: "allow" | "ask" | "never";
-  edits: "allow" | "ask" | "never";
-  send: "ask" | "never";
-  post: "ask" | "never";
-  signup: "ask" | "never";
-  spend: "ask" | "never";
-  delete: "ask" | "never";
+  /** allow also sends what they wrote, unless `send` or `post` is never */
+  drafts: Mode;
+  edits: Mode;
+  send: Mode;
+  post: Mode;
+  signup: Mode;
+  spend: Mode;
+  delete: Mode;
   approvalDays: number;
   blockedSites: string[];
 };
@@ -40,11 +43,9 @@ export const DEFAULTS: Settings = {
   dailyUsd: 5,
   warnAt: 80,
   computerMinutes: 60,
-  retries: 2,
-  fixRounds: 2,
   whenStuck: "manager",
-  drafts: "allow",
-  edits: "allow",
+  drafts: "ask",
+  edits: "ask",
   send: "ask",
   post: "ask",
   signup: "ask",
@@ -60,21 +61,19 @@ export const LIMITS = {
   dailyUsd: [0.5, 1000],
   warnAt: [50, 95],
   computerMinutes: [0, 600],
-  retries: [0, 5],
-  fixRounds: [1, 5],
 } satisfies Partial<Record<keyof Settings, [number, number]>>;
 export type NumberKey = keyof typeof LIMITS;
 
 const CHOICES = {
   unclear: ["ask", "assume"],
   whenStuck: ["manager", "me"],
-  drafts: ["allow", "ask", "never"],
-  edits: ["allow", "ask", "never"],
-  send: ["ask", "never"],
-  post: ["ask", "never"],
-  signup: ["ask", "never"],
-  spend: ["ask", "never"],
-  delete: ["ask", "never"],
+  drafts: MODES,
+  edits: MODES,
+  send: MODES,
+  post: MODES,
+  signup: MODES,
+  spend: MODES,
+  delete: MODES,
   approvalDays: [1, 3, 7],
 } satisfies Partial<Record<keyof Settings, unknown[]>>;
 

@@ -71,7 +71,7 @@ export function AgentSheet({
       role="dialog"
       aria-label={`${saved.name}, ${agent.job}`}
       tabIndex={-1}
-      className="absolute inset-y-0 right-0 z-30 flex w-110 max-w-full flex-col border-l border-neutral-300 bg-white shadow-[-12px_0_40px_rgba(0,0,0,0.08)] outline-none transition duration-300 ease-[cubic-bezier(0.3,0.8,0.3,1)] motion-reduce:transition-none starting:translate-x-full"
+      className="absolute inset-y-0 right-0 z-30 flex w-140 max-w-full flex-col border-l border-neutral-300 bg-white shadow-[-12px_0_40px_rgba(0,0,0,0.08)] outline-none transition duration-300 ease-[cubic-bezier(0.3,0.8,0.3,1)] motion-reduce:transition-none starting:translate-x-full"
     >
       <header className="mx-4 flex items-center gap-2 border-b border-neutral-300 py-3">
         <span
@@ -99,14 +99,14 @@ export function AgentSheet({
               type="button"
               onClick={() => setAsking(true)}
               aria-describedby="layoff-hint"
-              className={`h-8 cursor-pointer rounded-lg border border-neutral-300 px-2.5 text-[13px] font-medium text-red-600 transition-colors hover:border-red-300 hover:bg-red-50 ${ring}`}
+              className={`h-8 cursor-pointer rounded-md border border-neutral-300 px-2.5 text-[13px] font-medium text-red-600 transition-colors hover:border-red-300 hover:bg-red-50 ${ring}`}
             >
               Layoff
             </button>
             <span
               id="layoff-hint"
               role="tooltip"
-              className="pointer-events-none invisible absolute top-full right-0 z-10 mt-2 w-56 rounded-xl bg-neutral-900 px-3 py-2 text-xs leading-relaxed text-white opacity-0 transition-opacity group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100 motion-reduce:transition-none"
+              className="pointer-events-none invisible absolute top-full right-0 z-10 mt-2 w-56 rounded-md bg-neutral-900 px-3 py-2 text-xs leading-relaxed text-white opacity-0 transition-opacity group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100 motion-reduce:transition-none"
             >
               Removes {saved.name} from the office and kills all their tasks.
             </span>
@@ -119,7 +119,7 @@ export function AgentSheet({
           title={
             dirty ? "Save your changes first" : `See the chat of ${saved.name}`
           }
-          className={`flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg bg-neutral-900 px-2.5 text-[13px] font-medium text-white transition-colors hover:bg-neutral-700 focus-visible:ring-offset-2 disabled:cursor-default disabled:bg-neutral-200 disabled:text-neutral-600 ${ring}`}
+          className={`flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-md bg-neutral-900 px-2.5 text-[13px] font-medium text-white transition-colors hover:bg-neutral-700 focus-visible:ring-offset-2 disabled:cursor-default disabled:bg-neutral-200 disabled:text-neutral-600 ${ring}`}
         >
           <MessageCircle className="size-4" aria-hidden="true" />
           Open chat
@@ -129,14 +129,14 @@ export function AgentSheet({
           aria-label="Close"
           title="Close"
           onClick={onClose}
-          className={`grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg text-neutral-600 transition-colors hover:bg-neutral-100 hover:text-neutral-900 ${ring}`}
+          className={`grid size-8 shrink-0 cursor-pointer place-items-center rounded-md text-neutral-600 transition-colors hover:bg-neutral-100 hover:text-neutral-900 ${ring}`}
         >
           <X className="size-4" aria-hidden="true" />
         </button>
       </header>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-4">
-        <dl className="border-b border-neutral-300 py-2">
+      <div className="min-h-0 flex-1 divide-y divide-neutral-300 overflow-y-auto px-4">
+        <dl className="py-2">
           <Fact art={<RoleArt />} label="Role" value={agent.job} />
           <Fact art={<WorkArt />} label="Work" value={agent.work} />
         </dl>
@@ -161,35 +161,38 @@ export function AgentSheet({
           )}
         </Section>
 
-        <Section title="Voice">
-          {(id) => (
-            <div className="flex gap-2">
+        <div className="grid grid-cols-2 gap-4">
+          <Section title="Voice">
+            {(id) => (
+              <div className="flex gap-2">
+                <Dropdown
+                  id={id}
+                  value={form.voice}
+                  onChange={(voice) => change({ voice })}
+                  options={VOICES}
+                  corners="rounded-md"
+                />
+                <PlayVoice voice={form.voice} name={name} />
+              </div>
+            )}
+          </Section>
+          <Section title="Model">
+            {(id) => (
               <Dropdown
                 id={id}
-                value={form.voice}
-                onChange={(voice) => change({ voice })}
-                options={VOICES}
+                value={form.model}
+                onChange={(model) => change({ model })}
+                options={MODEL_OPTIONS}
+                corners="rounded-md"
               />
-              <PlayVoice voice={form.voice} name={name} />
-            </div>
-          )}
-        </Section>
+            )}
+          </Section>
+        </div>
 
-        <Section title="Model">
-          {(id) => (
-            <Dropdown
-              id={id}
-              value={form.model}
-              onChange={(model) => change({ model })}
-              options={MODEL_OPTIONS}
-            />
-          )}
-        </Section>
-
-        <Section title="Persona">
+        <Section title="System instructions">
           {(id) => (
             <>
-              <p className="rounded-xl bg-neutral-50 px-3 py-2 text-[13px] leading-relaxed text-neutral-600">
+              <p className="rounded-md border border-neutral-300 bg-neutral-50 px-3 py-2 text-[13px] leading-relaxed text-neutral-600">
                 {agent.persona}
               </p>
               <label
@@ -218,7 +221,7 @@ export function AgentSheet({
           <h3 className="mb-1.5 text-[13px] font-medium text-neutral-900">
             Connected apps
           </h3>
-          <div className="flex items-center justify-center gap-2 rounded-xl border border-dashed border-neutral-300 px-3 py-3">
+          <div className="flex items-center justify-center gap-2 rounded-md border border-dashed border-neutral-300 px-3 py-3">
             <Plug className="size-4 text-neutral-600" aria-hidden="true" />
             <p className="text-[13px] text-neutral-600">
               No apps connected yet
@@ -231,7 +234,7 @@ export function AgentSheet({
         <button
           type="button"
           onClick={onClose}
-          className={`h-9 cursor-pointer rounded-xl border border-neutral-300 px-3.5 text-[13px] font-medium text-neutral-900 transition-colors hover:bg-neutral-100 ${ring}`}
+          className={`h-9 cursor-pointer rounded-md border border-neutral-300 px-3.5 text-[13px] font-medium text-neutral-900 transition-colors hover:bg-neutral-100 ${ring}`}
         >
           Close
         </button>
@@ -239,7 +242,7 @@ export function AgentSheet({
           type="button"
           onClick={save}
           disabled={!dirty || !name || busy}
-          className={`flex h-9 min-w-28 cursor-pointer items-center justify-center gap-2 rounded-xl bg-neutral-900 px-4 text-[13px] font-medium text-white transition-colors hover:bg-neutral-700 disabled:cursor-default disabled:bg-neutral-200 disabled:text-neutral-600 ${ring}`}
+          className={`flex h-9 min-w-28 cursor-pointer items-center justify-center gap-2 rounded-md bg-neutral-900 px-4 text-[13px] font-medium text-white transition-colors hover:bg-neutral-700 disabled:cursor-default disabled:bg-neutral-200 disabled:text-neutral-600 ${ring}`}
         >
           {busy ? (
             <Loader2 className="size-4 animate-spin" aria-hidden="true" />
@@ -263,7 +266,7 @@ export function AgentSheet({
 
 const ring = "outline-none focus-visible:ring-2 focus-visible:ring-neutral-900";
 const field =
-  "h-9 w-full rounded-xl border border-neutral-300 bg-white px-3 text-[13px] text-neutral-900 outline-none transition-colors placeholder:text-neutral-600 focus:border-neutral-900";
+  "h-9 w-full rounded-md border border-neutral-300 bg-white px-3 text-[13px] text-neutral-900 outline-none transition-colors placeholder:text-neutral-600 focus:border-neutral-900";
 
 function Fact({
   art,
@@ -294,7 +297,7 @@ function Section({
 }) {
   const id = useId();
   return (
-    <section className="border-b border-neutral-300 py-3">
+    <section className="min-w-0 py-3">
       <label
         htmlFor={id}
         className="mb-1.5 block text-[13px] font-medium text-neutral-900"
@@ -352,7 +355,7 @@ function PlayVoice({ voice, name }: { voice: string; name: string | null }) {
       disabled={!name}
       aria-label={state === "idle" ? "Play voice" : "Stop voice"}
       title={state === "idle" ? "Play voice" : "Stop voice"}
-      className={`grid size-9 shrink-0 cursor-pointer place-items-center rounded-xl border transition-colors disabled:cursor-default disabled:opacity-50 ${ring} ${
+      className={`grid size-9 shrink-0 cursor-pointer place-items-center rounded-md border transition-colors disabled:cursor-default disabled:opacity-50 ${ring} ${
         state === "playing"
           ? "border-neutral-900 bg-neutral-900 text-white"
           : "border-neutral-300 text-neutral-900 hover:bg-neutral-100"

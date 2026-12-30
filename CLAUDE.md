@@ -45,7 +45,7 @@ Do not add new top-level folders or deep nesting without updating this table and
 1. **Tenant isolation:** every table has `tenant_id` with RLS (only exception: the `auth` schema, which holds logins and can be opened only by the `auth_user` role); every NATS/Valkey key and subject includes the tenant; every message type carries `tenant_id`.
 2. **No secrets in sandboxes or prompts.** Only `server/policy` unwraps tokens and injects them on the way out.
 3. **Every agent tool call goes through `server/policy`.** No direct calls from `agent/` to Gmail, the web or a sandbox.
-4. **External or irreversible actions need an approval** (send, submit, post, merge, spend, delete). Approvals store a payload hash.
+4. **External or irreversible actions need an approval** (send, submit, post, merge, spend, delete), unless the founder set that kind of action to Allow in Settings (decided 2026-12-30). Everything starts on Ask me. On Allow nobody is asked, and the audit log still shows it. Approvals store a payload hash.
 5. **Every side effect has an idempotency key.** Temporal replays workflow code, and activities can retry.
 6. **Budgets are enforced before a step runs**, not reported after.
 7. **Contracts first:** change `shared/` schemas, regenerate types, then change code.

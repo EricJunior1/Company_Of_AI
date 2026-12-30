@@ -162,10 +162,13 @@ export function Choice<T extends string | number>({
   value,
   onChange,
   options,
+  risky,
 }: {
   value: T;
   onChange: (value: T) => void;
   options: readonly (readonly [T, string])[];
+  /** the choice that turns red when it is chosen */
+  risky?: T;
 }) {
   const name = useId();
   const { "aria-invalid": _, ...aria } = useAria();
@@ -178,7 +181,11 @@ export function Choice<T extends string | number>({
       {options.map(([id, label]) => (
         <label
           key={id}
-          className="relative flex h-8 cursor-pointer items-center rounded-lg px-3 text-[13px] font-medium whitespace-nowrap text-neutral-600 transition-colors hover:text-neutral-900 has-checked:bg-white has-checked:text-neutral-900 has-checked:shadow-sm has-focus-visible:ring-2 has-focus-visible:ring-neutral-900"
+          className={`relative flex h-8 cursor-pointer items-center rounded-lg px-3 text-[13px] font-medium whitespace-nowrap text-neutral-600 transition-colors has-checked:shadow-sm has-focus-visible:ring-2 has-focus-visible:ring-neutral-900 ${
+            id === risky
+              ? "hover:text-red-700 has-checked:bg-red-600 has-checked:text-white"
+              : "hover:text-neutral-900 has-checked:bg-white has-checked:text-neutral-900"
+          }`}
         >
           <input
             type="radio"

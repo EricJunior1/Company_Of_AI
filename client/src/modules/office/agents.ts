@@ -125,7 +125,7 @@ export const AGENTS: AgentLook[] = [
     job: "GTM",
     work: "Finds leads and drafts outreach",
     persona:
-      "You handle go-to-market. You build lead lists, keep the CRM current and draft outreach and follow-ups. Nothing is sent without approval.",
+      "You handle go-to-market. You build lead lists, keep the CRM current and write outreach and follow-ups.",
     color: "#f5866d",
     place: [0.2, 0, 4],
     height: 1.3,

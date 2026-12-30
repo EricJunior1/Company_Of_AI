@@ -1,4 +1,5 @@
 // What is on each tab of the settings page.
+import { toast } from "sonner";
 import {
   AlwaysOn,
   Choice,
@@ -11,6 +12,7 @@ import {
 } from "./fields";
 import {
   LIMITS,
+  type Mode,
   type NumberKey,
   type Problems,
   type Settings,
@@ -164,25 +166,13 @@ export function Budgets({ settings: s, problems, change }: PanelProps) {
   );
 }
 
-export function Reliability({ settings: s, problems, change }: PanelProps) {
+export function Reliability({ settings: s, change }: PanelProps) {
   return (
     <>
       <Section
         title="When something fails"
         about="Agents try to solve a problem themselves before it reaches you."
       >
-        <Row
-          label="Retries"
-          hint="How often to try a failed step again."
-          error={problems.retries}
-        >
-          <NumberInput
-            value={s.retries}
-            onChange={(retries) => change({ retries })}
-            limits={LIMITS.retries as [number, number]}
-            after="times"
-          />
-        </Row>
         <Row
           label="If an agent is still stuck"
           hint="The Manager can change the plan or ask someone else first."
@@ -194,24 +184,6 @@ export function Reliability({ settings: s, problems, change }: PanelProps) {
               ["manager", "Manager first"],
               ["me", "Tell me"],
             ]}
-          />
-        </Row>
-      </Section>
-
-      <Section
-        title="Quality"
-        about="A second AI checks finished work against what you asked for."
-      >
-        <Row
-          label="Rounds of fixes"
-          hint="How often work can go back before the Manager steps in."
-          error={problems.fixRounds}
-        >
-          <NumberInput
-            value={s.fixRounds}
-            onChange={(fixRounds) => change({ fixRounds })}
-            limits={LIMITS.fixRounds as [number, number]}
-            after="rounds"
           />
         </Row>
       </Section>
@@ -237,81 +209,95 @@ export function Reliability({ settings: s, problems, change }: PanelProps) {
   );
 }
 
-const FREE = [
+const MODES = [
   ["allow", "Allow"],
   ["ask", "Ask me"],
   ["never", "Never"],
 ] as const;
-const GUARDED = [
-  ["ask", "Ask me"],
-  ["never", "Never"],
-] as const;
+
+/** What agents do with one kind of action. Allow is red and says so in a toast, because nobody checks it first. */
+function Permission({
+  label,
+  hint,
+  value,
+  onChange,
+}: {
+  label: string;
+  hint: string;
+  value: Mode;
+  onChange: (mode: Mode) => void;
+}) {
+  const pick = (mode: Mode) => {
+    onChange(mode);
+    if (mode === "allow")
+      toast.warning(`You set "${label}" to Allow`, {
+        id: "allow", // one toast, also when several are switched
+        description: "Agents won't ask you first. Save to start using it.",
+      });
+    else toast.dismiss("allow");
+  };
+  return (
+    <Row label={label} hint={hint}>
+      <Choice value={value} onChange={pick} options={MODES} risky="allow" />
+    </Row>
+  );
+}
 
 export function Permissions({ settings: s, problems, change }: PanelProps) {
   return (
     <>
       <Section
         title="Everyday work"
-        about="Easy to undo, so agents can do it without waiting for you. Reading and searching are always allowed."
+        about="The work agents do all day. Reading and searching never need your yes."
       >
-        <Row label="Write drafts" hint="Emails, documents and posts, not sent.">
-          <Choice
-            value={s.drafts}
-            onChange={(drafts) => change({ drafts })}
-            options={FREE}
-          />
-        </Row>
-        <Row
+        <Permission
+          label="Write drafts"
+          hint="Emails, documents and posts. On Allow, agents also send them."
+          value={s.drafts}
+          onChange={(drafts) => change({ drafts })}
+        />
+        <Permission
           label="Update your apps"
           hint="Changes you can undo, such as a Notion page."
-        >
-          <Choice
-            value={s.edits}
-            onChange={(edits) => change({ edits })}
-            options={FREE}
-          />
-        </Row>
+          value={s.edits}
+          onChange={(edits) => change({ edits })}
+        />
       </Section>
 
       <Section
-        title="Needs your yes"
-        about="Other people see these, or they can't be undone. Agents always ask first."
+        title="Risky actions"
+        about="Other people see these, or they can't be undone. On Allow, agents don't wait for you."
       >
-        <Row label="Send messages" hint="Emails, chats and calendar invites.">
-          <Choice
-            value={s.send}
-            onChange={(send) => change({ send })}
-            options={GUARDED}
-          />
-        </Row>
-        <Row label="Post in public" hint="Social media, blogs and comments.">
-          <Choice
-            value={s.post}
-            onChange={(post) => change({ post })}
-            options={GUARDED}
-          />
-        </Row>
-        <Row label="Create accounts" hint="Signing up on a website for you.">
-          <Choice
-            value={s.signup}
-            onChange={(signup) => change({ signup })}
-            options={GUARDED}
-          />
-        </Row>
-        <Row label="Spend money" hint="Purchases, ads and subscriptions.">
-          <Choice
-            value={s.spend}
-            onChange={(spend) => change({ spend })}
-            options={GUARDED}
-          />
-        </Row>
-        <Row label="Delete things" hint="Files, records and messages.">
-          <Choice
-            value={s.delete}
-            onChange={(value) => change({ delete: value })}
-            options={GUARDED}
-          />
-        </Row>
+        <Permission
+          label="Send messages"
+          hint="Emails, chats and calendar invites."
+          value={s.send}
+          onChange={(send) => change({ send })}
+        />
+        <Permission
+          label="Post in public"
+          hint="Social media, blogs and comments."
+          value={s.post}
+          onChange={(post) => change({ post })}
+        />
+        <Permission
+          label="Create accounts"
+          hint="Signing up on a website for you."
+          value={s.signup}
+          onChange={(signup) => change({ signup })}
+        />
+        <Permission
+          label="Spend money"
+          hint="Purchases, ads and subscriptions."
+          value={s.spend}
+          onChange={(spend) => change({ spend })}
+        />
+        <Permission
+          label="Delete things"
+          hint="Files, records and messages."
+          value={s.delete}
+          onChange={(value) => change({ delete: value })}
+        />
         <Row
           label="Requests wait for"
           hint="After this, an unanswered request is cancelled."

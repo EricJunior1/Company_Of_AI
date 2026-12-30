@@ -35,9 +35,29 @@ test("quiet hours that start and end together are refused only when quiet hours 
   assert.deepEqual(parseSettings(sameWhenOff), sameWhenOff);
 });
 
-test("sending without asking is refused because agents must always ask first", () => {
-  const sendAllow = { ...DEFAULTS, send: "allow" };
-  assert.equal(parseSettings(sendAllow), null);
+const permissions = [
+  "drafts",
+  "edits",
+  "send",
+  "post",
+  "signup",
+  "spend",
+  "delete",
+] as const;
+
+test("agents ask first, until the founder allows something", () => {
+  for (const key of permissions) {
+    assert.equal(DEFAULTS[key], "ask", key);
+    for (const mode of ["allow", "never"] as const) {
+      const changed = { ...DEFAULTS, [key]: mode };
+      assert.deepEqual(parseSettings(changed), changed);
+    }
+    assert.equal(parseSettings({ ...DEFAULTS, [key]: "always" }), null, key);
+  }
+});
+
+test("settings saved before a field was removed can be saved again without it", () => {
+  assert.deepEqual(parseSettings({ ...DEFAULTS, retries: 2 }), DEFAULTS);
 });
 
 test("the same website written two ways becomes one blocked website", () => {

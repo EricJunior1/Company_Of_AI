@@ -1,6 +1,6 @@
 "use client";
 // Settings for the whole company: how agents work with you, what they may spend, how they recover
-// from mistakes and what needs your yes. The panels are in panels.tsx, the rules in options.ts.
+// from mistakes and what they may do without asking. The panels are in panels.tsx, the rules in options.ts.
 
 import { Loader2 } from "lucide-react";
 import { type KeyboardEvent, useEffect, useState } from "react";
@@ -32,7 +32,7 @@ const TABS = [
     id: "reliability",
     label: "Reliability",
     Panel: Reliability,
-    keys: ["retries", "fixRounds"],
+    keys: [],
   },
   {
     id: "permissions",
