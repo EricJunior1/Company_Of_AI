@@ -33,7 +33,7 @@ pub async fn find(tx: &mut Tx, call: &Call, tool: Option<&Tool>) -> Result<Calle
                 (r.read_private_at IS NOT NULL OR s.read_private_at IS NOT NULL) AS \"read_private!\",
                 (r.status <> 'queued' AND r.ended_at IS NULL AND r.stop_requested_at IS NULL) AS \"working!\",
                 EXISTS (SELECT FROM run_steps t WHERE t.tenant_id = r.tenant_id AND t.run_id = r.id AND t.turn = $3
-                           AND t.place = $4 AND t.kind = 'tool' AND t.ended_at IS NULL) AS \"step!\"
+                           AND t.place = $4 AND t.kind = CASE WHEN $4 = 0 THEN 'progress' ELSE 'tool' END AND t.ended_at IS NULL) AS \"step!\"
            FROM runs r JOIN agents a ON a.tenant_id = r.tenant_id AND a.id = r.agent_id
            LEFT JOIN sessions s ON s.tenant_id = r.tenant_id AND s.id = r.session_id
            LEFT JOIN agent_permissions p ON p.tenant_id = a.tenant_id AND p.agent_id = a.id AND p.app = $2

@@ -19,6 +19,9 @@ pub enum Error {
     InProgress,
     #[error("{0}")]
     Provider(String),
+    /// The app was asked to change something and gave no clear answer. It may have happened.
+    #[error("{0}")]
+    Unsure(String),
     /// The provider did its work and charged us, but what came back is no use.
     #[error("{why}")]
     Paid { usd: f64, why: Box<Error> },
@@ -45,7 +48,7 @@ impl Error {
             Error::Refused(_) => (StatusCode::FORBIDDEN, "refused"),
             Error::OverBudget(_) => (StatusCode::TOO_MANY_REQUESTS, "over_budget"),
             Error::InProgress => (StatusCode::CONFLICT, "in_progress"),
-            Error::Provider(_) => (StatusCode::BAD_GATEWAY, "provider_error"),
+            Error::Provider(_) | Error::Unsure(_) => (StatusCode::BAD_GATEWAY, "provider_error"),
             Error::Paid { why, .. } => why.status_and_name(),
             Error::Database(_) | Error::Internal(_) => (StatusCode::INTERNAL_SERVER_ERROR, "internal"),
         }

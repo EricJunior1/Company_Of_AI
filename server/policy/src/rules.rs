@@ -1,10 +1,21 @@
 //! May this agent do this? Plain rules, no network and no database, so they are easy to read and test.
 
 use serde::Deserialize;
+use serde_json::Value;
 use url::{Host, Url};
 
 use crate::error::Error;
 use crate::tools::{Kind, Tool};
+
+/// allow: done at once. ask: waits for the founder's yes. never: refused.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Mode {
+    Allow,
+    #[default]
+    Ask,
+    Never,
+}
 
 /// The part of the founder's settings we need (shared/company-settings.schema.json).
 /// Nothing is saved until they change something, so the defaults must match
@@ -17,11 +28,47 @@ pub struct Settings {
     pub daily_usd: f64,
     pub monthly_usd: f64,
     pub blocked_sites: Vec<String>,
+    pub drafts: Mode,
+    pub edits: Mode,
+    pub send: Mode,
+    pub post: Mode,
+    pub signup: Mode,
+    pub spend: Mode,
+    pub delete: Mode,
+}
+
+impl Settings {
+    fn mode(&self, kind: Kind) -> Mode {
+        match kind {
+            Kind::Read => Mode::Allow,
+            Kind::Draft => self.drafts,
+            Kind::Edit => self.edits,
+            Kind::Send => self.send,
+            Kind::Post => self.post,
+            Kind::Signup => self.signup,
+            Kind::Spend => self.spend,
+            Kind::Delete => self.delete,
+        }
+    }
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { paused: false, time_zone: "UTC".into(), daily_usd: 5.0, monthly_usd: 100.0, blocked_sites: vec![] }
+        let ask = Mode::Ask;
+        Self {
+            paused: false,
+            time_zone: "UTC".into(),
+            daily_usd: 5.0,
+            monthly_usd: 100.0,
+            blocked_sites: vec![],
+            drafts: ask,
+            edits: ask,
+            send: ask,
+            post: ask,
+            signup: ask,
+            spend: ask,
+            delete: ask,
+        }
     }
 }
 
@@ -45,27 +92,69 @@ impl Agent {
     }
 }
 
-/// `Err` holds the reason, in words the agent can pass on.
-pub fn allowed(tool: &Tool, agent: &Agent, settings: &Settings) -> Result<(), String> {
+/// Some tools that change things can also delete them, through an argument. Then they count as deleting,
+/// or "edit" would be a way around "delete".
+pub fn real_kind(tool: &Tool, args: &Value) -> Kind {
+    let deletes = match tool.name.as_str() {
+        // It clears the page first, unless it is told not to. With a backup nothing is lost
+        "notion_rewrite_page" => args["create_backup"] != true && args["archive_existing_children"] != false,
+        _ => tool.kind == Kind::Edit && has_delete(args),
+    };
+    if deletes { Kind::Delete } else { tool.kind }
+}
+
+/// `delete_row: true` or `archived: true` at any depth, or a label that moves an email to the trash or to spam.
+fn has_delete(args: &Value) -> bool {
+    match args {
+        Value::Array(items) => items.iter().any(has_delete),
+        Value::Object(fields) => fields.iter().any(|(name, value)| {
+            let name = name.to_lowercase();
+            let on = *value == true || value.as_str().is_some_and(|text| text.eq_ignore_ascii_case("true"));
+            let throws_away = ["delete", "archive", "in_trash", "trash"].iter().any(|word| name.starts_with(word));
+            let adds_label = name.contains("label") && !name.contains("remove");
+            (throws_away && on) || (adds_label && names_trash(value)) || has_delete(value)
+        }),
+        _ => false,
+    }
+}
+
+fn names_trash(value: &Value) -> bool {
+    match value {
+        // also "INBOX,TRASH" and a list written as text
+        Value::String(text) => text.split(|c: char| !c.is_alphanumeric()).any(|word| ["TRASH", "SPAM"].iter().any(|bad| word.eq_ignore_ascii_case(bad))),
+        Value::Array(items) => items.iter().any(names_trash),
+        _ => false,
+    }
+}
+
+/// Asked before every model call and every tool call. `Err` holds the reason, in words the agent can pass on.
+pub fn may_work(agent: &Agent, settings: &Settings) -> Result<(), String> {
     if agent.revoked {
         return Err("the founder has switched this agent off".into());
     }
     if !agent.working {
-        return Err("this run or this step is not active, so it can't use tools".into());
+        return Err("this run or this step is not active, so it can't go on".into());
     }
     if settings.paused {
         return Err("the founder has paused all agents".into());
     }
+    Ok(())
+}
+
+/// `kind`: from `real_kind`.
+pub fn allowed(tool: &Tool, kind: Kind, agent: &Agent, settings: &Settings) -> Result<(), String> {
+    may_work(agent, settings)?;
     if !tool.is_for(&agent.role) {
         return Err(format!("{} is not a tool of the {}", tool.name, agent.role));
     }
     if tool.app.is_some() && !agent.has(tool) {
         return Err(format!("{} is switched off for this agent. Only the founder can switch it on", tool.name));
     }
-    if tool.kind != Kind::Read {
-        return Err(format!("{} needs the founder's approval, and approvals are not built yet", tool.name));
+    match settings.mode(kind) {
+        Mode::Allow => Ok(()),
+        Mode::Ask => Err(format!("{} needs the founder's approval, and approvals are not built yet", tool.name)),
+        Mode::Never => Err(format!("the founder has set this kind of action to Never ({})", tool.name)),
     }
-    Ok(())
 }
 
 /// Did the founder type this address? They may leave out "https://". Nothing may be added to what they typed.
@@ -112,7 +201,8 @@ mod tests {
     fn ask(tool: &str, role: &str, on: Option<&[&str]>) -> Result<(), String> {
         let tools = on.map(|names| names.iter().map(|name| name.to_string()).collect());
         let agent = Agent { revoked: false, working: true, role: role.into(), tools };
-        allowed(&tools::load().unwrap()[tool], &agent, &Settings::default())
+        let tool = &tools::load().unwrap()[tool];
+        allowed(tool, tool.kind, &agent, &Settings::default())
     }
 
     #[test]
@@ -133,9 +223,40 @@ mod tests {
     }
 
     #[test]
-    fn drafts_and_sends_are_refused() {
+    fn drafts_and_sends_wait_until_the_founder_allows_them() {
         for tool in ["gmail_draft", "gmail_send", "gmail_trash"] {
             assert!(ask(tool, "Manager", Some(&[tool])).unwrap_err().contains("approval"), "{tool}");
+        }
+        let agent = Agent { revoked: false, working: true, role: "Manager".into(), tools: None };
+        let tools = tools::load().unwrap();
+        let settings: Settings = serde_json::from_str(r#"{ "drafts": "allow", "send": "never" }"#).unwrap();
+        assert!(allowed(&tools["gmail_draft"], Kind::Draft, &agent, &settings).is_ok());
+        assert!(allowed(&tools["gmail_send"], Kind::Send, &agent, &settings).unwrap_err().contains("Never"));
+        assert!(allowed(&tools["notion_update_row"], Kind::Edit, &agent, &settings).unwrap_err().contains("approval"));
+    }
+
+    #[test]
+    fn an_edit_that_deletes_counts_as_deleting() {
+        let tools = tools::load().unwrap();
+        let kind = |tool: &str, args: &str| real_kind(&tools[tool], &serde_json::from_str(args).unwrap());
+        for (tool, args) in [
+            ("notion_update_row", r#"{ "row_id": "1", "delete_row": true }"#),
+            ("notion_update_row", r#"{ "delete_row": "True" }"#),
+            ("notion_upsert_rows", r#"{ "items": [{ "update": { "archived": true } }] }"#),
+            ("notion_edit_block", r#"{ "additional_properties": { "in_trash": true } }"#),
+            ("notion_rewrite_page", r#"{ "new_children": [] }"#),
+            ("gmail_label", r#"{ "add_label_ids": ["STARRED", "trash"] }"#),
+            ("gmail_label_many", r#"{ "addLabelIds": "[\"TRASH\"]" }"#),
+        ] {
+            assert_eq!(kind(tool, args), Kind::Delete, "{tool} {args}");
+        }
+        for (tool, args) in [
+            ("notion_update_row", r#"{ "delete_row": false, "properties": [{ "name": "Archived", "type": "checkbox", "value": "True" }] }"#),
+            ("notion_rewrite_page", r#"{ "new_children": [], "create_backup": true }"#),
+            ("gmail_label", r#"{ "remove_label_ids": ["TRASH"] }"#),
+            ("gmail_label", r#"{ "add_label_ids": ["Label_12"] }"#),
+        ] {
+            assert_eq!(kind(tool, args), Kind::Edit, "{tool} {args}");
         }
     }
 
@@ -152,13 +273,13 @@ mod tests {
     fn pause_stops_everything() {
         let agent = Agent { revoked: false, working: true, role: "Manager".into(), tools: None };
         let settings = Settings { paused: true, ..Default::default() };
-        assert!(allowed(&tools::load().unwrap()["search_web"], &agent, &settings).is_err());
+        assert!(allowed(&tools::load().unwrap()["search_web"], Kind::Read, &agent, &settings).is_err());
     }
 
     #[test]
     fn a_revoked_agent_has_no_tools() {
         let agent = Agent { revoked: true, working: true, role: "Manager".into(), tools: None };
-        let why = allowed(&tools::load().unwrap()["search_web"], &agent, &Settings::default()).unwrap_err();
+        let why = allowed(&tools::load().unwrap()["search_web"], Kind::Read, &agent, &Settings::default()).unwrap_err();
         assert!(why.contains("switched this agent off"));
     }
 
@@ -176,7 +297,7 @@ mod tests {
     #[test]
     fn a_run_that_is_over_has_no_tools() {
         let agent = Agent { revoked: false, working: false, role: "Manager".into(), tools: None };
-        assert!(allowed(&tools::load().unwrap()["search_web"], &agent, &Settings::default()).is_err());
+        assert!(allowed(&tools::load().unwrap()["search_web"], Kind::Read, &agent, &Settings::default()).is_err());
     }
 
     #[test]
@@ -211,6 +332,13 @@ mod tests {
             format!("dailyUsd: {},", ours.daily_usd),
             format!("monthlyUsd: {},", ours.monthly_usd),
             "blockedSites: [],".into(),
+            "drafts: \"ask\",".into(),
+            "edits: \"ask\",".into(),
+            "send: \"ask\",".into(),
+            "post: \"ask\",".into(),
+            "signup: \"ask\",".into(),
+            "spend: \"ask\",".into(),
+            "delete: \"ask\",".into(),
         ] {
             assert!(page.contains(&line), "options.ts no longer says {line}");
         }

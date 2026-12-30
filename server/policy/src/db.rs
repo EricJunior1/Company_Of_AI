@@ -9,6 +9,7 @@ use uuid::Uuid;
 
 use crate::caller::{self, Caller};
 use crate::error::Error;
+use crate::ledger;
 use crate::routes::{Answer, Call};
 use crate::rules::{self, Settings};
 use crate::tools::{Kind, Tool};
@@ -23,19 +24,29 @@ pub enum Start {
     Saved(Answer),
 }
 
-async fn as_tenant(pool: &PgPool, tenant: Uuid) -> Result<Tx, sqlx::Error> {
+pub async fn as_tenant(pool: &PgPool, tenant: Uuid) -> Result<Tx, sqlx::Error> {
     let mut tx = pool.begin().await?;
     // `true` = only for this transaction, so the next user of this connection starts clean
     sqlx::query_scalar!("SELECT set_config('app.tenant_id', $1, true)", tenant.to_string()).fetch_one(&mut *tx).await?;
     Ok(tx)
 }
 
+/// Calls of one company decide one after the other. Otherwise five searches at once would each see the
+/// same money left, and spend it five times.
+pub async fn one_at_a_time(tx: &mut Tx, tenant: Uuid) -> Result<(), sqlx::Error> {
+    let lock = format!("budget:{tenant}");
+    sqlx::query!("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", lock).execute(&mut **tx).await?;
+    Ok(())
+}
+
+pub async fn settings(tx: &mut Tx) -> Result<Settings, sqlx::Error> {
+    let saved = sqlx::query_scalar!("SELECT settings AS \"s: Json<Settings>\" FROM company_settings").fetch_optional(&mut **tx).await?;
+    Ok(saved.map(|Json(settings)| settings).unwrap_or_default())
+}
+
 pub async fn start(pool: &PgPool, call: &Call, tool: Option<&Tool>) -> Result<Start, Error> {
     let mut tx = as_tenant(pool, call.tenant_id).await?;
-    // Calls of one company decide one after the other. Otherwise five searches at once would each see the
-    // same money left, and spend it five times.
-    let lock = format!("budget:{}", call.tenant_id);
-    sqlx::query!("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", lock).execute(&mut *tx).await?;
+    one_at_a_time(&mut tx, call.tenant_id).await?;
 
     // After the lock: a permission that was taken away while we waited counts.
     let caller = match caller::find(&mut tx, call, tool).await {
@@ -60,12 +71,16 @@ pub async fn start(pool: &PgPool, call: &Call, tool: Option<&Tool>) -> Result<St
 
 async fn decide(tx: &mut Tx, call: &Call, tool: Option<&Tool>, caller: &Caller) -> Result<Start, Error> {
     let tool = tool.ok_or_else(|| Error::Refused("this tool does not exist".into()))?;
-    let settings = sqlx::query_scalar!("SELECT settings AS \"s: Json<Settings>\" FROM company_settings")
-        .fetch_optional(&mut **tx)
-        .await?
-        .map(|Json(settings)| settings)
-        .unwrap_or_default();
-    rules::allowed(tool, &caller.agent, &settings).map_err(Error::Refused)?;
+    if call.place < 1 {
+        return Err(Error::BadRequest("a tool call belongs to a tool step".into())); // place 0 is where the agent thinks
+    }
+    let settings = settings(tx).await?;
+    let kind = rules::real_kind(tool, &call.args);
+    rules::allowed(tool, kind, &caller.agent, &settings).map_err(Error::Refused)?;
+    let writes = kind != Kind::Read;
+    if writes && let Some(saved) = ledger::earlier(tx, call, caller, kind).await? {
+        return Ok(Start::Saved(saved));
+    }
 
     let job = match tool.app {
         Some(_) => None,
@@ -82,10 +97,13 @@ async fn decide(tx: &mut Tx, call: &Call, tool: Option<&Tool>, caller: &Caller) 
         caller::check_address(tx, caller, url).await?;
     }
     let most_usd = job.as_ref().map_or(0.0, Job::most_usd); // app calls are free up to Composio's plan
-    check_budget(tx, call, caller, &settings, most_usd).await?;
+    check_budget(tx, call, caller, &settings, Spend::Tool(most_usd)).await?;
     reserve(tx, call, caller, job.as_ref(), most_usd).await?;
     if tool.app.is_some() {
         caller::mark_private(tx, caller).await?; // before the call runs, so a crash can't lose it
+    }
+    if writes {
+        ledger::begin(tx, call, caller).await?;
     }
     Ok(Start::Run(job, settings))
 }
@@ -119,7 +137,17 @@ async fn earlier(tx: &mut Tx, call: &Call, caller: &Caller, job: &Job) -> Result
     }
 }
 
-async fn check_budget(tx: &mut Tx, call: &Call, caller: &Caller, settings: &Settings, most_usd: f64) -> Result<(), Error> {
+/// The most a call can cost.
+pub enum Spend {
+    Tool(f64),
+    Model(f64),
+}
+
+pub async fn check_budget(tx: &mut Tx, call: &Call, caller: &Caller, settings: &Settings, spend: Spend) -> Result<(), Error> {
+    let (most_usd, is_tool) = match spend {
+        Spend::Tool(usd) => (usd, true),
+        Spend::Model(usd) => (usd, false),
+    };
     let spent = sqlx::query!(
         "SELECT coalesce(sum(usd), 0)::float8 AS \"month!\",
                 coalesce(sum(usd) FILTER (WHERE created_at >= date_trunc('day', now(), $1)), 0)::float8 AS \"today!\"
@@ -148,25 +176,26 @@ async fn check_budget(tx: &mut Tx, call: &Call, caller: &Caller, settings: &Sett
     .fetch_optional(&mut **tx)
     .await?
     .ok_or_else(|| Error::BadRequest("this company has no such card".into()))?;
-    if limit.usd.is_some_and(|usd| limit.spent + most_usd > usd) || limit.tool_calls.is_some_and(|most| limit.calls >= most) {
+    if limit.usd.is_some_and(|usd| limit.spent + most_usd > usd) || is_tool && limit.tool_calls.is_some_and(|most| limit.calls >= most) {
         return Err(Error::OverBudget("this card's budget is used up".into()));
     }
     Ok(())
 }
 
-/// The same call id again is a retry of the same call. For another call it is refused, or it would erase what
-/// the first one cost. Counts the most the call can cost from now on, and shows the search as running.
-async fn reserve(tx: &mut Tx, call: &Call, caller: &Caller, job: Option<&Job>, most_usd: f64) -> Result<(), Error> {
-    let reserved = sqlx::query!(
+/// The most a call can cost, from now on. The same call id again is a retry of the same tool call. For another call,
+/// and for any model call, it is refused, or it would erase what the first one cost.
+pub async fn count(tx: &mut Tx, call: &Call, caller: &Caller, kind: &str, name: &str, most_usd: f64) -> Result<(), Error> {
+    let counted = sqlx::query!(
         "INSERT INTO usage (tenant_id, id, agent_id, card_id, kind, name, usd, run_id, agent_version, turn, place)
-         VALUES ($1, $2, $3, $4, 'tool', $5, $6::float8::numeric, $7, $8, $9, $10)
+         VALUES ($1, $2, $3, $4, $5, $6, $7::float8::numeric, $8, $9, $10, $11)
          ON CONFLICT (tenant_id, id) DO UPDATE SET usd = EXCLUDED.usd, reserved = true
-          WHERE usage.run_id = EXCLUDED.run_id AND usage.name = EXCLUDED.name",
+          WHERE usage.run_id = EXCLUDED.run_id AND usage.name = EXCLUDED.name AND usage.kind = 'tool' AND EXCLUDED.kind = 'tool'",
         call.tenant_id,
         call.call_id,
         caller.agent_id,
         caller.card_id,
-        call.tool,
+        kind,
+        name,
         most_usd,
         caller.run_id,
         caller.version,
@@ -175,9 +204,15 @@ async fn reserve(tx: &mut Tx, call: &Call, caller: &Caller, job: Option<&Job>, m
     )
     .execute(&mut **tx)
     .await?;
-    if reserved.rows_affected() == 0 {
+    if counted.rows_affected() == 0 {
         return Err(Error::BadRequest("this call_id was used for a different call".into()));
     }
+    Ok(())
+}
+
+/// Counts the cost, and shows a search as running.
+async fn reserve(tx: &mut Tx, call: &Call, caller: &Caller, job: Option<&Job>, most_usd: f64) -> Result<(), Error> {
+    count(tx, call, caller, "tool", &call.tool, most_usd).await?;
     if let Some(job) = job {
         sqlx::query!(
             "INSERT INTO web_calls (tenant_id, id, agent_id, card_id, tool, query, run_id, agent_version, turn, place)
@@ -208,9 +243,10 @@ async fn reserve(tx: &mut Tx, call: &Call, caller: &Caller, job: Option<&Job>, m
 /// Searches and opened pages are in web_calls, every step is in run_steps. The arguments stay out of the log,
 /// because they can hold private words. No caller: the company has no such run, or does not exist itself, and
 /// then nothing is written.
-async fn audit(tx: &mut Tx, call: &Call, tool: Option<&Tool>, caller: Option<&Caller>, refused: Option<&str>) -> Result<(), sqlx::Error> {
+pub async fn audit(tx: &mut Tx, call: &Call, tool: Option<&Tool>, caller: Option<&Caller>, refused: Option<&str>) -> Result<(), sqlx::Error> {
     let app = tool.and_then(|t| t.app.as_deref());
-    let reading = refused.is_none() && tool.is_some_and(|t| t.kind == Kind::Read);
+    let kind = tool.map(|t| rules::real_kind(t, &call.args));
+    let reading = refused.is_none() && kind == Some(Kind::Read);
     if reading && app.is_none() {
         return Ok(());
     }
@@ -228,7 +264,7 @@ async fn audit(tx: &mut Tx, call: &Call, tool: Option<&Tool>, caller: Option<&Ca
         if refused.is_some() { "refused" } else { "allowed" },
         refused.unwrap_or_default(),
         json!({ "call_id": call.call_id, "run_id": call.run_id, "version": caller.map(|c| c.version), "turn": call.turn, "place": call.place,
-                "card_id": caller.map(|c| c.card_id), "app": app, "kind": tool.map(|t| t.kind) }),
+                "card_id": caller.map(|c| c.card_id), "app": app, "kind": kind }),
         once,
         call.run_id.to_string(),
         app
@@ -262,6 +298,7 @@ pub async fn finish(pool: &PgPool, call: &Call, result: &Result<Answer, Error>) 
     )
     .execute(&mut *tx)
     .await?;
+    ledger::end(&mut tx, call, result).await?;
     tx.commit().await?;
     Ok(())
 }
