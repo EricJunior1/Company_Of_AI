@@ -15,7 +15,7 @@ A web app where a founder runs a company of AI agents in a live 3D office. Each 
 - Never mention what is inside the private repo in public docs, beyond that it exists.
 
 ## Agent architecture (decided 2026-12-21, details in SPECS §3 and §5.0–5.0c)
-- **One agent runtime, roles are configs.** Every agent runs the same LangGraph loop; a role = persona + voice + playbook/skills + Composio toolkits + KPI + approval rules + schedule. Never write per-role agent code.
+- **One runtime, one folder per agent** (changed 2026-12-30, before: roles are only configs). The worker, the steps, the brain and the tools are the same for all and live in `agent/agents/shared/` and `infra/workers/`. What only one agent does is in its own folder.
 - **MVP roles: Manager, Researcher, GTM.** Seven more later as configs. The Manager is the front door (orchestrator, always reachable); specialists work in the background. Users may also talk to a specialist directly.
 - **Whiteboard** (Postgres `goals`/`cards`) is how agents coordinate: Manager makes cards, agents claim one at a time (lock), update status, hand off through dependencies. Standup = board read aloud.
 - **Tools via Composio** (OAuth + MCP + triggers). Do not build our own MCP servers or API clients for SaaS tools. The E2B computer is the fallback for sites with no API.
@@ -26,7 +26,7 @@ A web app where a founder runs a company of AI agents in a live 3D office. Each 
 |---|---|---|
 | `client/` | TypeScript | Next.js app, 3D office (R3F), 2D team view, agent creator, inspector, mic + VAD |
 | `server/` | Rust | One Cargo workspace: `gateway`, `policy`, `sandbox` (thin tenant-aware controller over E2B: lease, pause, resume, kill, reap) |
-| `agent/agents/` | Python | One agent runtime: LangGraph loop inside Temporal (one long-lived workflow per agent), role configs, skills; `test/` = sandbox + browser experiments |
+| `agent/agents/` | Python | One folder per agent (`manager/`; later `gtm/`, `sre/` and so on) and `shared/` for everything they have in common: brain, tools, loop. An agent's folder never imports from another agent's. `test/` = tests and experiments. Start with its `README.md` |
 | `agent/memory/` | Python | Shared memory code every agent imports: store, search, formation, dreaming, validator, skills (design: `docs/MEMORY.md`) |
 | `agent/voice/` | Python | VAD-side server pieces, STT, name invocation, TTS (Sarvam bulbul:v4-flash) |
 | `shared/` | JSON Schema | Event and message contracts, generated into each language |
@@ -86,7 +86,8 @@ Benchmark and test results go at the bottom of the test file that produced them 
 
 ## Commands
 Fill this in as each part is scaffolded.
-- Whole app (database, migrations, web): `docker compose up`. CI (`.github/workflows/ci.yml`) runs it plus lint, build and tests.
+- Everything but the web app (database, migrations, Temporal, policy server, worker with the agents): `docker compose up -d --build worker`, then `cd client; pnpm dev`. Look: `docker compose logs -f worker`.
+- Whole app (all that and the web app): `docker compose up`. CI (`.github/workflows/ci.yml`) runs it plus lint, build and tests.
 - Local database (Postgres 18 + pgvector, port 5434): `docker compose -f infra/docker-compose.yml up -d --wait`, stop with `... stop` (data stays).
 - Login: one owner per installation, no sign-up (`client/src/modules/auth/owner.ts`). On localhost the password is optional; on any other address it needs https and the one-time link from the logs. Tests: `cd client; pnpm test`. On a server: `compose.server.yaml`, see README.
 - Apply migrations: `uv run db/migrate.py` (needs `DATABASE_URL`, `APP_DATABASE_URL`, `AUTH_DATABASE_URL` and `WORKER_DATABASE_URL`, see `.env.example`).
@@ -98,7 +99,9 @@ Fill this in as each part is scaffolded.
   (add `--env-file .env` and `-- --ignored live_` for the real-E2B test).
 - Gateway: how to run, test and change its SQL is in `server/README.md`.
 - Policy server (holds the search and app keys, every tool call goes through it): how to run and test is in `server/README.md`. Its tests use fake providers and are free.
-- Agent runs (Temporal and the worker): `docker compose -f infra/docker-compose.yml up -d --wait` also starts Temporal (its page: http://localhost:8233). Then `cd infra/workers; uv run worker.py`, and `uv run practice.py` gives 3 agents free practice work. Tests (free): `uv run pytest`, many at once: `uv run load.py 1000`. How it works: `infra/workers/README.md`. Three real agents against the policies (under a cent, ask first): `server/README.md`. The side panel is `client/src/modules/activity/`, its contract `shared/activity.schema.json`.
-- Agent tools: who has which is in `shared/tools.json`, how they work in `agent/agents/tools/README.md`. Free tests: `cd agent/agents/test; uv run pytest test_tools.py`. `search_live.py` costs money, ask first.
+- Agent runs (Temporal and the worker): `docker compose -f infra/docker-compose.yml up -d --wait` also starts Temporal (its page: http://localhost:8233). Then `cd infra/workers; uv run worker.py practice`, and `uv run practice.py` gives 3 agents free practice work. Tests (free): `uv run pytest`, many at once: `uv run load.py 1000`. How it works: `infra/workers/README.md`. Three real agents against the policies (under a cent, ask first): `server/README.md`. The side panel is `client/src/modules/activity/`, its contract `shared/activity.schema.json`.
+- Agent tools: who has which is in `shared/tools.json`, how they work in `agent/agents/shared/tools/README.md`. Free tests: `cd agent/agents/test; uv run pytest test_tools.py`. `search_live.py` costs money, ask first.
+- The Manager: `agent/agents/README.md`. Free tests: `cd agent/agents/test; uv run pytest test_manager.py`. Ask it something from the terminal: `cd infra/workers; uv run ask.py "..."` (real model). Whiteboard: `client/src/modules/board/`, the walk is `client/src/modules/office/boardWalk.ts`.
+- Its harness: `agent/agents/test/agent_harness/`. Build the policy server first (`server/README.md`). `queries.py` asks the real Manager through the real worker (about half a cent, ask first; `queries.py free` uses a scripted model), `routing.py` and `checking.py` test the decisions, `apps_live.py` calls all 42 Gmail and Notion tools (free). `cards.py` and `hands.py` do the work of a card: in tests only, no agent uses them yet. Never run two that use Notion at the same time: they see each other's boards.
 - Rebuild the E2B template: `cd agent/agents/test; uv run python ../../../infra/e2b/template.py`
 

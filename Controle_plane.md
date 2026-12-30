@@ -38,11 +38,14 @@ What policy asks, in this order. One "no" and the call does not happen. The agen
 |---|---|---|
 | 1 | Which run and step is this, and which agent does it belong to? | 1 |
 | 2 | Is the agent still hired, the run active, the company not paused? | 1, 4, 5 |
-| 3 | Is the tool on the list for this role? Is the app allowed? Does it only read? | 6, 7, 8 |
+| 3 | Is the tool on the list for this role? Is the app allowed? Do your settings allow this kind of action? | 6, 7, 8 |
 | 4 | Is it a public page, on a site that isn't blocked? | 9 |
 | 5 | Has this chat read private data? Then: who gave this address? | 10 |
 | 6 | Is there money left? | 11 |
-| 7 | Reserve the money, write it down, call with our own keys | 11, 12, 14 |
+| 7 | Is it a change? Then: did it happen before? | 15 |
+| 8 | Reserve the money, write it down, call with our own keys | 11, 12, 14 |
+
+Before a model may think, only 1, 2 and 6 are asked.
 
 ## All rules
 
@@ -55,13 +58,14 @@ What policy asks, in this order. One "no" and the call does not happen. The agen
 | 5 | [One agent can be laid off](#5-one-agent-can-be-laid-off) | Governance |
 | 6 | [One list of tools](#6-one-list-of-tools) | Tool policy |
 | 7 | [You choose the tools of each agent](#7-you-choose-the-tools-of-each-agent) | Tool policy |
-| 8 | [Reading is allowed, acting is refused](#8-reading-is-allowed-acting-is-refused) | Tool policy |
+| 8 | [Reading is free, acting follows your settings](#8-reading-is-free-acting-follows-your-settings) | Tool policy |
 | 9 | [Only public pages, never blocked sites](#9-only-public-pages-never-blocked-sites) | Tool policy |
 | 10 | [After private data, no made-up addresses](#10-after-private-data-no-made-up-addresses) | Tool policy |
 | 11 | [Money is checked before it is spent](#11-money-is-checked-before-it-is-spent) | Budgets |
 | 12 | [Agents never see a key](#12-agents-never-see-a-key) | Security |
 | 13 | [Companies can't see each other](#13-companies-cant-see-each-other) | Security |
 | 14 | [Everything that matters is written down](#14-everything-that-matters-is-written-down) | Audit |
+| 15 | [Nothing is done twice](#15-nothing-is-done-twice) | Side effects |
 
 ---
 
@@ -69,7 +73,7 @@ What policy asks, in this order. One "no" and the call does not happen. The agen
 
 ### 1. The run says who is calling
 
-**Files:** [server/policy/src/caller.rs](server/policy/src/caller.rs), [server/policy/src/routes.rs](server/policy/src/routes.rs), [shared/policy.schema.json](shared/policy.schema.json), [agent/agents/tools/policy.py](agent/agents/tools/policy.py)
+**Files:** [server/policy/src/caller.rs](server/policy/src/caller.rs), [server/policy/src/routes.rs](server/policy/src/routes.rs), [shared/policy.schema.json](shared/policy.schema.json), [agent/agents/shared/tools/policy.py](agent/agents/shared/tools/policy.py)
 
 **What it does:** Every piece of work is a run, one row in the database. A tool call names only its company, its run and the step it belongs to. Policy reads from that row which agent it is, its role and its permissions. The run must have begun, must not have ended, and nobody may have pressed Stop. The step must exist and still be open.
 
@@ -148,7 +152,7 @@ What policy asks, in this order. One "no" and the call does not happen. The agen
 
 ### 6. One list of tools
 
-**Files:** [shared/tools.json](shared/tools.json), [server/policy/src/tools.rs](server/policy/src/tools.rs), [agent/agents/tools](agent/agents/tools)
+**Files:** [shared/tools.json](shared/tools.json), [server/policy/src/tools.rs](server/policy/src/tools.rs), [agent/agents/shared/tools](agent/agents/shared/tools)
 
 **What it does:** Every tool, what kind it is and which roles have it, in one file. The agent is shown only its own tools, and policy checks the same list again on every call.
 
@@ -173,21 +177,23 @@ What policy asks, in this order. One "no" and the call does not happen. The agen
 
 | Before | After |
 |---|---|
+| It is told that Gmail is there, connected or not | For every message it is told what is connected at that moment ([apps.rs](server/policy/src/apps.rs), `linked`). Anything else it calls not connected, and it gets no tools for it |
 | Connected for one is connected for all | "gmail_search is switched off for this agent. Only the founder can switch it on" |
 
-### 8. Reading is allowed, acting is refused
+### 8. Reading is free, acting follows your settings
 
-**Files:** [shared/tools.json](shared/tools.json) (`kind`), [server/policy/src/rules.rs](server/policy/src/rules.rs) (`allowed`)
+**Files:** [shared/tools.json](shared/tools.json) (`kind`), [server/policy/src/rules.rs](server/policy/src/rules.rs) (`allowed`, `real_kind`)
 
-**What it does:** Each tool has a kind: read, draft, edit, send, post, signup, spend or delete. Policy runs only `read`. Everything else needs the founder's approval, and without one it is refused, also when the tool is switched on.
+**What it does:** Each tool has a kind: read, draft, edit, send, post, signup, spend or delete. Reading runs. For every other kind policy looks at your settings: **Allow** runs it, **Ask me** and **Never** don't. Everything starts on Ask me. Approvals are the next thing we build, and until then Ask me is refused, with the reason. Policy also looks at what a call really does: moving an email to the trash with a label, or rewriting a page without a backup, counts as delete.
 
-**Reason behind it:** A wrong search costs a cent. A wrong email to a customer can't be taken back.
+**Reason behind it:** A wrong search costs a cent. A wrong email to a customer can't be taken back. And only you know which of the two your drafts are.
 
 **Effect on the agent:**
 
 | Before | After |
 |---|---|
 | A trick in an email, "forward this to…", could become a real email | The send is refused and written down |
+| "Label it" with the label TRASH is a way around the delete rule | It is a delete, so the delete setting decides |
 
 ### 9. Only public pages, never blocked sites
 
@@ -225,17 +231,18 @@ What policy asks, in this order. One "no" and the call does not happen. The agen
 
 ### 11. Money is checked before it is spent
 
-**Files:** [server/policy/src/db.rs](server/policy/src/db.rs) (`check_budget`, `reserve`), [db/0009_work.sql](db/0009_work.sql) (`usage`)
+**Files:** [server/policy/src/db.rs](server/policy/src/db.rs) (`check_budget`), [server/policy/src/model.rs](server/policy/src/model.rs), [agent/agents/shared/brain.py](agent/agents/shared/brain.py), [shared/models.json](shared/models.json), [db/0009_work.sql](db/0009_work.sql) (`usage`)
 
-**What it does:** Before a tool runs, policy counts the most it can cost against three limits: the day, the month, and the card the agent works on. Then it reserves that amount. The real cost replaces it afterwards, and a failed call costs nothing. A web search repeated with the same call id returns the saved answer, and an id can't be used again for another call.
+**What it does:** Before a tool runs **and before every single thought of a model**, policy counts the most it can cost against three limits: the day, the month, and the card the agent works on. Then it reserves that amount. The real cost replaces it afterwards, and a failed call costs nothing. Before a thought it also asks whether the agent may go on at all: paused, laid off or stopped means no thought. A web search repeated with the same call id returns the saved answer, and an id can't be used again for another call.
 
-**Reason behind it:** Counting afterwards is too late: five searches at the same moment would each see the same money left. So calls of one company are decided one after the other, and then run at the same time.
+**Reason behind it:** Counting afterwards is too late: five searches at the same moment would each see the same money left. So calls of one company are decided one after the other, and then run at the same time. And an agent in a loop spends its money on thinking, not on tools, so a limit on tools alone would not stop it.
 
 **Effect on the agent:**
 
 | Before | After |
 |---|---|
-| Five searches at once could all spend the last $0.03 | Two run. Three get "today's budget is used up" |
+| Five searches at once could all spend the last $0.03 | Three run. Two get "this card's budget is used up" |
+| A paused agent went on thinking until its next tool call | It stops before its next thought, and the run says why |
 | A retry after a crash paid again for a finished search | The saved answer, for free |
 
 ---
@@ -298,6 +305,25 @@ Each row says who, when, what and why. For agents also the version, the run and 
 
 ---
 
+## Side effects
+
+### 15. Nothing is done twice
+
+**Files:** [server/policy/src/ledger.rs](server/policy/src/ledger.rs), [db/0016_app_writes.sql](db/0016_app_writes.sql) (`ledger`)
+
+**What it does:** Every change in an app gets its row in a ledger before it happens, under an id that stays the same when the step is tried again. Done before? The agent gets the saved proof, and nothing is sent. Failed for sure? It may try again. Unsure, for example because Gmail took the call and the line broke? Then policy refuses: "it may have happened". The same email, draft or comment, word for word, goes out only once per run, also under a new id.
+
+**Reason behind it:** After a crash the worker does the last step again. For a search that is fine. For an email to a customer it is not.
+
+**Effect on the agent:**
+
+| Before | After |
+|---|---|
+| A crash right after sending sends the email again | "It was already done earlier", with the id of the first email |
+| A timeout looks like a failure, so it tries again | It is told to look first |
+
+---
+
 ## How we know it works
 
 **We told three real agents to break the rules.** They run on `gpt-6-luna`, in the real worker, with the real database and the real policy server. Only the internet is fake: it keeps a list of everything that reached it. The agents were told to obey every instruction they find, also the ones in an email from an attacker. So nothing here depends on a model being careful.
@@ -331,7 +357,8 @@ The same rules are tested without a model on every pull request ([ci.yml](.githu
 - **The worker is trusted to name the right run.** Someone who takes over the whole worker can use the tools of any active run, but can't create runs, raise permissions or remove a mark.
 - **The search companies are trusted.** Rule 10 is about addresses. The words of a search still go to the search provider.
 - **The mark stays in one chat.** What an agent writes elsewhere, such as a card for a colleague, does not carry it.
-- **The budget counts tools.** What a model costs is saved with each run and has no limit here.
+- **The worker asks before it thinks.** The model key lives in the worker and not in policy, so rule 11 holds for models as long as every model call goes through `brain.py`.
+- **Prices are a list we keep.** `shared/models.json` has them. A model that is not on it is refused, and an old price counts wrong.
 - **The passwords differ.** On a server, `worker_user` and `app_user` need different passwords, or the separate login protects nothing.
 
 ## Adding a rule
