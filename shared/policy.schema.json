@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://ai-company.local/shared/policy.schema.json",
   "title": "Policy contract (agent/ <-> server/policy)",
-  "description": "POST /v1/call runs one tool for one agent. The tools are in shared/tools.json. The caller is our own runtime, never a model: it says for which run, and the model only fills in args. Which agent that is, policy reads from the run.",
+  "description": "POST /v1/call runs one tool for one agent. POST /v1/model/reserve comes before every model call and /v1/model/settle after it. The tools are in shared/tools.json. The caller is our own runtime, never a model: it says for which run, and the model only fills in args. Which agent that is, policy reads from the run.",
   "$defs": {
     "Call": {
       "type": "object",
@@ -17,6 +17,56 @@
         "tool": { "type": "string", "description": "A name from shared/tools.json" },
         "args": { "description": "SearchArgs for search_*, ReadArgs for read_page. For apps: what Composio's tool takes", "type": "object" }
       }
+    },
+    "AppsAsk": {
+      "description": "POST /v1/apps: which apps has this company connected right now? The answer is Apps",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tenant_id"],
+      "properties": { "tenant_id": { "type": "string", "format": "uuid" } }
+    },
+    "Apps": {
+      "description": "Composio's names, such as gmail. expired: it worked before, but needs a new login",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["connected", "expired"],
+      "properties": {
+        "connected": { "type": "array", "items": { "type": "string" } },
+        "expired": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "ModelReserve": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["call_id", "tenant_id", "run_id", "turn", "model", "most_in", "most_out"],
+      "properties": {
+        "call_id": { "type": "string", "format": "uuid", "description": "New for every try, because every try is a new bill" },
+        "tenant_id": { "type": "string", "format": "uuid" },
+        "run_id": { "type": "string", "format": "uuid" },
+        "turn": { "type": "integer", "minimum": 1, "description": "The turn being thought about. Its progress step (place 0) must not have ended" },
+        "model": { "type": "string", "description": "A name from shared/models.json" },
+        "most_in": { "type": "integer", "minimum": 0, "maximum": 272000, "description": "Tokens" },
+        "most_out": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "ModelSettle": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["call_id", "tenant_id", "run_id", "tokens_in", "tokens_out"],
+      "properties": {
+        "call_id": { "type": "string", "format": "uuid", "description": "The one that was reserved. Settling twice changes nothing" },
+        "tenant_id": { "type": "string", "format": "uuid" },
+        "run_id": { "type": "string", "format": "uuid" },
+        "tokens_in": { "type": "integer", "minimum": 0, "description": "All of them, with cached and cache_write inside. All zero: the call failed and costs nothing" },
+        "cached": { "type": "integer", "minimum": 0, "default": 0 },
+        "cache_write": { "type": "integer", "minimum": 0, "default": 0 },
+        "tokens_out": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "ModelCost": {
+      "type": "object",
+      "required": ["call_id", "usd"],
+      "properties": { "call_id": { "type": "string", "format": "uuid" }, "usd": { "type": "number", "description": "The most it can cost (reserve) or what it cost (settle)" } }
     },
     "SearchArgs": {
       "type": "object",
