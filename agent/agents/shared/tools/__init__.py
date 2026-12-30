@@ -1,5 +1,6 @@
 """Which tools an agent gets: the ones shared/tools.json gives its role, and for apps only those the founder left on.
 
+An agent also sees tools that wait for the founder's yes: then policy says no, and the agent can tell the founder.
 This decides what the model is shown. server/policy checks again on every call, and that check is the one that counts.
 """
 
@@ -16,9 +17,22 @@ from .notion import notion_tools
 from .policy import Caller, Policy
 from .search import web_tools
 
-LIST = Path(__file__).resolve().parents[3] / "shared" / "tools.json"
+LIST = Path(__file__).resolve().parents[4] / "shared" / "tools.json"
 
-__all__ = ["Caller", "Policy", "names_for", "tools_for"]
+# What the tools we have are good for. An app is only offered to a model when the company has it connected: `usable`.
+GOOD_FOR = {
+    "gmail": "emails people wrote to us, drafts, labels, invoices, and the email addresses of people",
+    "notion": "the company's own boards and lists of leads, customers, tasks and research, and pages with plans and notes",
+    "web": "the public web: weather, news, prices, other companies, papers, places",
+}
+
+__all__ = ["GOOD_FOR", "Caller", "Policy", "names_for", "tools_for", "usable"]
+
+
+def usable(linked: Mapping[str, str] | None) -> list[str]:
+    """The apps we have tools for that are connected, and the web. When nobody could look it up, all of them: a call to
+    an app that is not connected fails and says so."""
+    return [app for app in GOOD_FOR if app == "web" or linked is None or linked.get(app) == "connected"]
 
 
 def names_for(role: str, apps: Mapping[str, Collection[str]]) -> set[str]:
@@ -32,7 +46,7 @@ def names_for(role: str, apps: Mapping[str, Collection[str]]) -> set[str]:
             if tool["app"] in apps
             else role.lower() == "manager" and tool["kind"] != "delete"
         )
-        if for_role and for_app and tool["kind"] == "read":  # nothing else is built yet
+        if for_role and for_app:
             names.add(tool["name"])
     return names
 
