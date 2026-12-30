@@ -1,0 +1,12 @@
+# What Docker may see when it builds the policy server and the worker (compose.yaml). All the rest stays out, .env too.
+*
+!server
+!shared
+!agent/agents
+!infra/workers
+server/target*
+agent/agents/test
+**/.venv
+**/__pycache__
+**/*_cache
+**/*.egg-info

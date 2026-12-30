@@ -20,6 +20,10 @@ services:
       APP_DATABASE_URL: postgresql://app_user:${APP_DB_PASSWORD}@db:5432/ai_company
       AUTH_DATABASE_URL: postgresql://auth_user:${AUTH_DB_PASSWORD}@db:5432/ai_company
 
+  policy:
+    environment:
+      APP_DATABASE_URL: postgresql://app_user:${APP_DB_PASSWORD}@db:5432/ai_company
+
   worker:
     environment:
       WORKER_DATABASE_URL: postgresql://worker_user:${WORKER_DB_PASSWORD}@db:5432/ai_company
