@@ -12,10 +12,10 @@ from typing import Any
 
 from temporalio import workflow
 from temporalio.common import RetryPolicy
-from temporalio.exceptions import ActivityError, is_cancelled_exception
+from temporalio.exceptions import ActivityError, ApplicationError, is_cancelled_exception
 
 with workflow.unsafe.imports_passed_through():
-    from steps import MAX_TRIES, End, RunRef, StepRef, Steps
+    from steps import MAX_TRIES, MAY_NOT, End, RunRef, StepRef, Steps
 
 MAX_TURNS = 200  # a run that never ends is stopped here. Real budgets come with the Manager
 
@@ -42,6 +42,8 @@ class RunWorkflow:
         except (asyncio.CancelledError, ActivityError) as error:
             if is_cancelled_exception(error):
                 end = End(ref, "stopped")
+            elif isinstance(error.__cause__, ApplicationError) and error.__cause__.type == MAY_NOT:
+                end = End(ref, "failed", f"Stopped: {error.__cause__.message}.")
             else:
                 end = End(ref, "failed", "A step failed too many times. The worker's log says why.")
         await workflow.execute_activity_method(Steps.finish, end, **QUICK)

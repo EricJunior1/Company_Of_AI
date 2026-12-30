@@ -11,13 +11,16 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from uuid import UUID, uuid5
 
+from agent_runtime.shared.run import Agent, Decision, MayNotGoOn, Place, ToolFailed, ToolResult
 from psycopg.types.json import Jsonb
 from temporalio import activity
+from temporalio.exceptions import ApplicationError
 
-from agent import Agent, Decision, PastStep, Place, Run, ToolFailed, ToolResult
+from context import load_run
 from database import Connection, Pool, as_tenant
 
 MAX_TRIES = 10
+MAY_NOT = "may_not_go_on"  # the kind of error that ends a run at once, with its reason
 BEAT = 2  # seconds
 log = logging.getLogger("steps")
 
@@ -94,8 +97,11 @@ class Steps:
                        ON CONFLICT (tenant_id, run_id, turn, place) DO UPDATE SET tries = run_steps.tries + 1""",
                     (step.ref.tenant, *key),
                 )
-                run = await load(db, step.ref)
-            decision = await self.agent.decide(run)
+                run = await load_run(db, step.ref.run)
+            try:
+                decision = await self.agent.decide(run)
+            except MayNotGoOn as why:
+                raise ApplicationError(str(why), type=MAY_NOT, non_retryable=True) from why
             async with as_tenant(self.pool, step.ref.tenant) as db:
                 await save_decision(db, step, decision)
             return len(decision.tools)
@@ -116,7 +122,7 @@ class Steps:
                 ).fetchone()
                 if not row:  # already done, and saved
                     return
-                run = await load(db, step.ref)
+                run = await load_run(db, step.ref.run)
             status = "done"
             try:
                 call_id = uuid5(UUID(step.ref.run), f"{step.turn}:{step.place}")
@@ -142,24 +148,6 @@ class Steps:
             await end_run(db, end)
 
 
-async def load(db: Connection, ref: RunRef) -> Run:
-    run = await (
-        await db.execute(
-            """SELECT r.agent_id, r.task, v.role FROM runs r JOIN agent_versions v
-                 ON v.tenant_id = r.tenant_id AND v.agent_id = r.agent_id AND v.version = r.agent_version
-                WHERE r.id = %s""",
-            (ref.run,),
-        )
-    ).fetchone()
-    if not run:
-        raise LookupError("this run was deleted")
-    steps = await db.execute(
-        "SELECT turn, place, tool, status, output FROM run_steps WHERE run_id = %s ORDER BY turn, place", (ref.run,)
-    )
-    past = [PastStep(**row) for row in await steps.fetchall()]
-    return Run(UUID(ref.tenant), UUID(ref.run), run["agent_id"], run["role"], run["task"], past)
-
-
 async def count_tools(db: Connection, step: StepRef) -> int:
     row = await (
         await db.execute(
@@ -171,12 +159,12 @@ async def count_tools(db: Connection, step: StepRef) -> int:
 
 
 async def save_decision(db: Connection, step: StepRef, decision: Decision) -> None:
-    """All or nothing: the decision, the tools it asks for, its cost, and the answer if there is one."""
+    """All or nothing: the decision and its notes, the tools it asks for, its cost, and the answer if there is one."""
     ref = step.ref
     await db.execute(
-        """UPDATE run_steps SET status = 'done', title = %s, ended_at = clock_timestamp()
+        """UPDATE run_steps SET status = 'done', title = %s, input = %s, ended_at = clock_timestamp()
             WHERE run_id = %s AND turn = %s AND place = 0""",
-        (decision.summary[:300], ref.run, step.turn),
+        (decision.summary[:300], Jsonb(decision.notes) if decision.notes else None, ref.run, step.turn),
     )
     for place, call in enumerate(decision.tools, 1):
         await db.execute(
@@ -192,12 +180,14 @@ async def save_decision(db: Connection, step: StepRef, decision: Decision) -> No
 
 
 async def end_run(db: Connection, end: End) -> None:
-    """Ends it once. A second call, or a Stop that comes too late, changes nothing."""
+    """Ends it once. A second call, or a Stop that comes too late, changes nothing. When someone asked to stop, policy
+    may refuse the next thought before the Stop arrives here: that is not a failure either, so it says stopped."""
     run = await (
         await db.execute(
-            """UPDATE runs SET status = %s, result = coalesce(nullif(%s, ''), result), ended_at = clock_timestamp()
+            """UPDATE runs SET status = CASE WHEN %s = 'failed' AND stop_requested_at IS NOT NULL THEN 'stopped' ELSE %s END,
+                      result = coalesce(nullif(%s, ''), result), ended_at = clock_timestamp()
                 WHERE id = %s AND ended_at IS NULL RETURNING agent_id, session_id, kind, result""",
-            (end.status, end.reason, end.ref.run),
+            (end.status, end.status, end.reason, end.ref.run),
         )
     ).fetchone()
     if not run:
