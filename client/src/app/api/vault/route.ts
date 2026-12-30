@@ -1,6 +1,7 @@
 // GET: the files in this user's Vault. PUT: save one of them after an edit.
+import { owner } from "@/modules/auth/session";
 import { parseVaultFile } from "@/modules/vault/files";
-import { listFiles, owner, updateFile } from "@/modules/vault/server";
+import { listFiles, updateFile } from "@/modules/vault/server";
 
 export async function GET() {
   const me = await owner();

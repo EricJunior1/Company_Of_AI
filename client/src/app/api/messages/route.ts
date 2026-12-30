@@ -2,8 +2,8 @@
 // The browser picks the id, so the same message sent twice is one message.
 import { z } from "zod";
 import { sendMessage } from "@/modules/activity/server";
+import { owner } from "@/modules/auth/session";
 import { AGENTS } from "@/modules/office/agents";
-import { owner } from "@/modules/vault/server";
 
 const Message = z.object({
   id: z.uuid(),

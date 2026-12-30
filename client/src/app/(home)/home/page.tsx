@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { owner } from "@/modules/auth/session";
 import Office from "@/modules/office/Office";
-import { hasCompanyInfo, owner } from "@/modules/vault/server";
+import { hasCompanyInfo } from "@/modules/vault/server";
 
 export const metadata: Metadata = { title: "Home" };
 

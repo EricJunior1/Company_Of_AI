@@ -27,7 +27,7 @@ pub struct Policy {
     pub apps: Apps,
 }
 
-/// The worker says which run this is for, never which agent: `db.rs` reads that from the run itself.
+/// The worker says which run this is for, never which agent: `caller.rs` reads that from the run itself.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Call {

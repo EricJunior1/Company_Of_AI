@@ -223,7 +223,7 @@ pub async fn finish(pool: &PgPool, call: &Call, result: &Result<Answer, Error>) 
     let mut tx = as_tenant(pool, call.tenant_id).await?;
     let (status, provider, usd, pages, error) = match result {
         Ok(answer) => ("succeeded", answer.provider.clone(), answer.usd, json!(answer.pages.as_deref().unwrap_or_default()), None),
-        Err(error) => ("failed", None, 0.0, Value::Array(vec![]), Some(error.to_string())), // failed calls are not charged
+        Err(error) => ("failed", None, error.usd(), Value::Array(vec![]), Some(error.to_string())),
     };
     sqlx::query!(
         "UPDATE usage SET usd = $2::float8::numeric, provider = $3, reserved = false WHERE id = $1",

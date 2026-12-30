@@ -245,6 +245,24 @@ async fn blocked_sites_stay_out() {
 }
 
 #[tokio::test]
+async fn a_page_that_is_no_use_still_costs_what_we_paid() {
+    let office = office("Researcher").await;
+    office.settings(json!({ "blockedSites": ["bad.com"], "dailyUsd": 0.5 })).await;
+    let spent = "SELECT to_jsonb(sum(usd)::float8) FROM usage WHERE tenant_id = $1";
+    // One page is missing, one sends us on to a blocked site. Firecrawl charges a credit for both.
+    let answers = [
+        ("https://a.org/gone", json!({ "statusCode": 404, "creditsUsed": 1 }), 502, 0.002),
+        ("https://a.org/moved", json!({ "statusCode": 200, "creditsUsed": 1, "url": "https://bad.com/x" }), 403, 0.004),
+    ];
+    for (url, about, status, total) in answers {
+        let page = ResponseTemplate::new(200).set_body_json(json!({ "data": { "markdown": "hi", "metadata": about } }));
+        Mock::given(path("/fc/scrape")).and(body_partial_json(json!({ "url": url }))).respond_with(page).mount(&office.internet).await;
+        assert_eq!(office.call("read_page", json!({ "url": url })).await.0, status, "{url}");
+        assert_eq!(office.see(spent).await, json!(total), "{url}");
+    }
+}
+
+#[tokio::test]
 async fn the_backup_answers_when_the_first_choice_is_down() {
     let office = office("Manager").await;
     office.fake("/search", ResponseTemplate::new(429)).await;

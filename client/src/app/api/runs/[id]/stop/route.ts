@@ -1,7 +1,7 @@
 // POST: stop this run. The agent's other runs go on.
 import { z } from "zod";
 import { stopRun } from "@/modules/activity/server";
-import { owner } from "@/modules/vault/server";
+import { owner } from "@/modules/auth/session";
 
 export async function POST(
   _: Request,

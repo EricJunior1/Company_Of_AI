@@ -1,8 +1,7 @@
 // POST {voice, name}: an mp3 of the agent saying its name, made by Sarvam.
 // The sentence is fixed here, so this cannot be used to speak any other text on our key.
-import { headers } from "next/headers";
 import { cleanName, isVoice } from "@/modules/agent/options";
-import { auth } from "@/modules/auth/server";
+import { owner } from "@/modules/auth/session";
 
 // Both live in this process only: enough for one server, move to Valkey when there are more.
 const heard = new Map<string, ArrayBuffer>(); // same voice and name = no second charge
@@ -11,9 +10,8 @@ const PER_MINUTE = 20;
 const KEEP = 500;
 
 export async function POST(request: Request) {
-  const session = await auth.api.getSession({ headers: await headers() });
-  const tenantId = session?.user.tenantId;
-  if (!tenantId) return new Response("not logged in", { status: 401 });
+  const me = await owner();
+  if (!me) return new Response("not logged in", { status: 401 });
 
   const body = await request.json().catch(() => null);
   const name = cleanName(body?.name);
@@ -25,10 +23,12 @@ export async function POST(request: Request) {
   let audio = heard.get(key);
   if (!audio) {
     const now = Date.now();
-    const calls = (recent.get(tenantId) ?? []).filter((t) => now - t < 60_000);
+    const calls = (recent.get(me.tenantId) ?? []).filter(
+      (t) => now - t < 60_000,
+    );
     if (calls.length >= PER_MINUTE)
       return new Response("too many voice previews", { status: 429 });
-    recent.set(tenantId, [...calls, now]);
+    recent.set(me.tenantId, [...calls, now]);
 
     const res = await fetch("https://api.sarvam.ai/text-to-speech", {
       method: "POST",

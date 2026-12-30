@@ -1,17 +1,7 @@
 // Server only. The Vault's files, always as one company's tenant and one user.
-import { headers } from "next/headers";
-import { auth } from "@/modules/auth/server";
+import type { Owner } from "@/modules/auth/session";
 import { asTenant } from "@/modules/db/tenant";
 import { COMPANY_INFO, type VaultFile } from "./files";
-
-export type Owner = { tenantId: string; userId: string };
-
-/** Who is asking. Comes from the login session only, never from the request. */
-export async function owner(): Promise<Owner | null> {
-  const session = await auth.api.getSession({ headers: await headers() });
-  const { tenantId, memberId } = session?.user ?? {};
-  return tenantId && memberId ? { tenantId, userId: memberId } : null;
-}
 
 type Row = { name: string; content: string; updated_at: Date };
 const toFile = (row: Row): VaultFile => ({

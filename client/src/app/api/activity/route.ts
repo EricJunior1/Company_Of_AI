@@ -9,8 +9,8 @@ import {
   type StepKey,
   type View,
 } from "@/modules/activity/server";
+import { owner } from "@/modules/auth/session";
 import { AGENTS } from "@/modules/office/agents";
-import { owner } from "@/modules/vault/server";
 
 const TOGETHER_MS = 100; // changes this close to each other are read in one go
 const ALIVE_MS = 25_000; // something has to come now and then, or proxies hang up

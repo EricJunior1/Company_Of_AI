@@ -27,7 +27,7 @@ impl Default for Settings {
 
 /// What we know about the agent that is asking. All of it comes from the database, nothing from the request.
 pub struct Agent {
-    /// Its run has begun, has not ended, and nobody asked it to stop.
+    /// Its run has begun, has not ended, nobody asked it to stop, and the step it names is still open.
     pub working: bool,
     pub revoked: bool,
     pub role: String,
@@ -41,7 +41,7 @@ pub fn allowed(tool: &Tool, agent: &Agent, settings: &Settings) -> Result<(), St
         return Err("the founder has switched this agent off".into());
     }
     if !agent.working {
-        return Err("this run is not active, so it can't use tools".into());
+        return Err("this run or this step is not active, so it can't use tools".into());
     }
     if settings.paused {
         return Err("the founder has paused all agents".into());

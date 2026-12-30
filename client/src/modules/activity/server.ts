@@ -1,8 +1,8 @@
 // Server only. Reads the runs of one agent for the side panel, always as one company's tenant.
 import type { PoolClient } from "pg";
+import type { Owner } from "@/modules/auth/session";
 import { asTenant } from "@/modules/db/tenant";
 import type { AgentId, AgentLook } from "@/modules/office/agents";
-import type { Owner } from "@/modules/vault/server";
 import type { Run, Session, Snapshot, Step } from "./types";
 
 /** What one panel looks at: an agent, and maybe one older chat of it. */

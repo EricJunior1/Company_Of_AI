@@ -13,6 +13,7 @@ from uuid import uuid4
 import httpx
 import pytest
 from agent_runtime.tools import LIST, Caller, Policy, names_for, tools_for
+from agent_runtime.tools.policy import NoAnswer
 
 
 class FakePolicy:
@@ -83,6 +84,41 @@ def test_a_retry_uses_the_same_call_ids():
         run(use(fake, caller=caller)["search"], topics("aa", "bb"), call_id)
     ids = [c["call_id"] for c in fake.asked]
     assert set(ids[0:2]) == set(ids[2:4]) and len(set(ids)) == 4
+
+
+def test_a_call_that_is_still_running_is_waited_for(monkeypatch):
+    """A worker died in the middle of a search. The next one asks again with the same id while the first still runs."""
+    monkeypatch.setattr("agent_runtime.tools.policy.ASK_AGAIN", 0)
+    fake, asked = FakePolicy(), []
+
+    async def busy_at_first(request):
+        asked.append(json.loads(request.content)["call_id"])
+        if len(asked) < 3:
+            return httpx.Response(409, json={"error": "in_progress", "message": "this call is still running"})
+        return await fake(request)
+
+    assert "https://a.org/search_web" in run(use(busy_at_first)["search"], topics("aa"))
+    assert len(asked) == 3 and len(set(asked)) == 1
+
+
+@pytest.mark.parametrize("trouble", [
+    httpx.ConnectError("refused"), httpx.ReadTimeout("slow"), httpx.Response(503, text="proxy"),
+    httpx.Response(500, json={"error": "internal", "message": "something went wrong on our side"})])
+def test_when_policy_is_down_the_step_is_tried_again_and_the_model_never_hears_of_it(trouble):
+    async def broken(request):
+        if isinstance(trouble, Exception):
+            raise trouble
+        return trouble
+
+    with pytest.raises(NoAnswer):  # the worker tries a step again on any error it does not know
+        run(use(broken)["search"], topics("aa"))
+
+
+def test_a_refusal_is_told_to_the_model():
+    async def refuses(request):
+        return httpx.Response(403, json={"error": "refused", "message": "the founder has paused all agents"})
+
+    assert "FAILED: the founder has paused all agents" in run(use(refuses)["search"], topics("aa"))
 
 
 def test_a_model_that_reuses_its_ids_gets_a_new_call_every_turn():

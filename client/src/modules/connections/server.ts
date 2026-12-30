@@ -2,9 +2,8 @@
 // ever reaches us. Every call names the tenant as Composio's "user", so an account belongs to the
 // company, is connected once, and can never be reached by another company.
 // This only connects and disconnects. Agents use the apps through server/policy, never through here.
-import { headers } from "next/headers";
 import { z } from "zod";
-import { auth } from "@/modules/auth/server";
+import { owner } from "@/modules/auth/session";
 import { APPS, type App, type Connection, connectionsFrom } from "./apps";
 
 const API = "https://backend.composio.dev/api/v3.1";
@@ -99,15 +98,14 @@ export async function disconnect(tenantId: string, { slug }: App) {
     await composio("DELETE", `connected_accounts/${id}?revoke_on_delete=true`);
 }
 
-/** Runs one request for the logged-in company. The tenant comes from the session only, never from the request. */
+/** Runs one request for the logged-in company. */
 export async function answer(run: (tenantId: string) => Promise<Response>) {
-  const session = await auth.api.getSession({ headers: await headers() });
-  const tenantId = session?.user.tenantId;
-  if (!tenantId) return new Response("not logged in", { status: 401 });
+  const me = await owner();
+  if (!me) return new Response("not logged in", { status: 401 });
   if (!process.env.COMPOSIO_API_KEY)
     return new Response("COMPOSIO_API_KEY is not set", { status: 503 });
   try {
-    return await run(tenantId);
+    return await run(me.tenantId);
   } catch (error) {
     console.error("connections:", error);
     return new Response("Composio can't be reached", { status: 502 });

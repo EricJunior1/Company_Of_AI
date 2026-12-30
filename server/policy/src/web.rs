@@ -189,7 +189,8 @@ impl Web {
             page.text = cut(&page.text, longest);
         }
         if matches!(job, Job::Read { .. }) && found.pages.is_empty() {
-            return Err(Error::Refused("this page leads to a site the founder has blocked".into()));
+            let why = Error::Refused("this page leads to a site the founder has blocked".into());
+            return Err(Error::paid(found.usd, why));
         }
         Ok(found)
     }
@@ -258,18 +259,19 @@ impl Web {
         let request = self.http.post(format!("{}/scrape", self.urls.firecrawl)).bearer_auth(&self.keys.firecrawl).json(&body);
         let reply: Value = read_json("firecrawl", &self.keys.firecrawl, request).await?;
         let about = &reply["data"]["metadata"];
+        let usd = about["creditsUsed"].as_f64().unwrap_or(1.0) * FIRECRAWL_CREDIT; // an error page costs a credit too
+        let no_use = |why: String| Error::paid(usd, Error::Provider(why));
         if let Some(code) = about["statusCode"].as_u64().filter(|code| *code >= 400) {
-            return Err(Error::Provider(format!("the page answered with error {code}")));
+            return Err(no_use(format!("the page answered with error {code}")));
         }
         let text = reply["data"]["markdown"].as_str().unwrap_or_default();
         if text.trim().is_empty() {
-            return Err(Error::Provider("the page has no text we can read".into()));
+            return Err(no_use("the page has no text we can read".into()));
         }
         let word = |name: &str| about[name].as_str().map(str::to_owned);
-        let credits = about["creditsUsed"].as_f64().unwrap_or(1.0);
         let landed = word("url").unwrap_or_else(|| url.to_owned()); // after redirects
         let pages = vec![page(landed, word("title"), Some(text.to_owned()), word("publishedTime"))];
-        Ok(Found { provider: "firecrawl", usd: credits * FIRECRAWL_CREDIT, pages })
+        Ok(Found { provider: "firecrawl", usd, pages })
     }
 
     async fn serpapi(&self, args: &SearchArgs) -> Result<Found, Error> {

@@ -1,6 +1,7 @@
 // POST an Intro: reads the link, lets GPT-6 Luna write company-info.md and saves it in the Vault.
 // Answers with one JSON object per line (Step), so the dialog can show what is really happening.
 // `?typed=1` saves only what the founder typed, without the model.
+import { owner } from "@/modules/auth/session";
 import {
   cleanLink,
   type Intro,
@@ -12,7 +13,7 @@ import { readLink } from "@/modules/company/link";
 import { companyInfo, writeProfile } from "@/modules/company/profile";
 import { MAX_CHARS, MAX_FILES } from "@/modules/documents/limits";
 import { COMPANY_INFO } from "@/modules/vault/files";
-import { createFile, hasCompanyInfo, owner } from "@/modules/vault/server";
+import { createFile, hasCompanyInfo } from "@/modules/vault/server";
 
 // In this process only: enough for one server, move to Valkey when there are more
 const recent = new Map<string, number[]>(); // tenant -> when it asked

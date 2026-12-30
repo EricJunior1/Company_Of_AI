@@ -68,4 +68,5 @@ class Agent(Protocol):
     async def decide(self, run: Run) -> Decision: ...
 
     async def use(self, run: Run, tool: str, input: dict[str, Any], at: Place) -> ToolResult:
-        """Can be called twice for the same step, then with the same `at`."""
+        """Can be called twice for the same step, then with the same `at`. Raise ToolFailed for what the agent should
+        hear. After any other error the worker tries the step again, for example when policy is down."""

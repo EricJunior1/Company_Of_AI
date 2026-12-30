@@ -19,23 +19,42 @@ pub enum Error {
     InProgress,
     #[error("{0}")]
     Provider(String),
+    /// The provider did its work and charged us, but what came back is no use.
+    #[error("{why}")]
+    Paid { usd: f64, why: Box<Error> },
     #[error("database: {0}")]
     Database(#[from] sqlx::Error),
     #[error("internal: {0}")]
     Internal(String),
 }
 
-impl IntoResponse for Error {
-    fn into_response(self) -> Response {
-        let (status, name) = match &self {
+impl Error {
+    pub fn paid(usd: f64, why: Error) -> Self {
+        Error::Paid { usd, why: Box::new(why) }
+    }
+
+    /// What the failed call still cost. Mostly nothing.
+    pub fn usd(&self) -> f64 {
+        if let Error::Paid { usd, .. } = self { *usd } else { 0.0 }
+    }
+
+    fn status_and_name(&self) -> (StatusCode, &'static str) {
+        match self {
             Error::BadRequest(_) => (StatusCode::BAD_REQUEST, "bad_request"),
             Error::Unauthorized => (StatusCode::UNAUTHORIZED, "unauthorized"),
             Error::Refused(_) => (StatusCode::FORBIDDEN, "refused"),
             Error::OverBudget(_) => (StatusCode::TOO_MANY_REQUESTS, "over_budget"),
             Error::InProgress => (StatusCode::CONFLICT, "in_progress"),
             Error::Provider(_) => (StatusCode::BAD_GATEWAY, "provider_error"),
+            Error::Paid { why, .. } => why.status_and_name(),
             Error::Database(_) | Error::Internal(_) => (StatusCode::INTERNAL_SERVER_ERROR, "internal"),
-        };
+        }
+    }
+}
+
+impl IntoResponse for Error {
+    fn into_response(self) -> Response {
+        let (status, name) = self.status_and_name();
         let message = if name == "internal" {
             tracing::error!(error = %self, "call failed");
             "something went wrong on our side".into()

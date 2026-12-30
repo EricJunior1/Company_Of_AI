@@ -1,7 +1,7 @@
 // POST { agent }: start a new chat with this agent. The old one stays in the history.
 import { newChat } from "@/modules/activity/server";
+import { owner } from "@/modules/auth/session";
 import { AGENTS } from "@/modules/office/agents";
-import { owner } from "@/modules/vault/server";
 
 export async function POST(request: Request) {
   const me = await owner();
