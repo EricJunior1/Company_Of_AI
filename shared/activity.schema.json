@@ -65,6 +65,16 @@
         "agents": { "$ref": "#/$defs/Agents" }
       }
     },
-    "Agents": { "type": "array", "items": { "type": "string" }, "description": "The agents at work right now, by slug" }
+    "Agents": { "type": "array", "items": { "type": "string" }, "description": "The agents at work right now, by slug" },
+    "Live": {
+      "description": "GET /api/activity/live sends one `live` event after every change: the chat answer this user is waiting for, or null. The badge at the top of the screen shows it. Background work never appears here.",
+      "type": ["object", "null"],
+      "required": ["agent", "run", "steps"],
+      "properties": {
+        "agent": { "type": "string", "description": "By slug" },
+        "run": { "$ref": "#/$defs/Run" },
+        "steps": { "type": "array", "items": { "$ref": "#/$defs/Step" }, "description": "The latest steps of the run, in the order they happened" }
+      }
+    }
   }
 }

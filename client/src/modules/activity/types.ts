@@ -55,6 +55,12 @@ export const Snapshot = z.object({
   agents: AtWork,
 });
 
+/** The chat answer this user is waiting for, for the badge at the top. */
+export const Live = z
+  .object({ agent: z.string(), run: Run, steps: z.array(Step) })
+  .nullable();
+
+export type Live = z.infer<typeof Live>;
 export type Session = z.infer<typeof Session>;
 export type Run = z.infer<typeof Run>;
 export type Step = z.infer<typeof Step>;

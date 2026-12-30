@@ -3,7 +3,7 @@ import type { PoolClient } from "pg";
 import type { Owner } from "@/modules/auth/session";
 import { asTenant } from "@/modules/db/tenant";
 import type { AgentId, AgentLook } from "@/modules/office/agents";
-import type { Run, Session, Snapshot, Step } from "./types";
+import type { Live, Run, Session, Snapshot, Step } from "./types";
 
 /** What one panel looks at: an agent, and maybe one older chat of it. */
 export type View = Owner & { agent: AgentId; session: string | null };
@@ -64,6 +64,33 @@ export function loadSnapshot(view: View): Promise<Snapshot> {
       steps: steps.rows,
       agents: await atWork(db),
     };
+  });
+}
+
+/** A chat answer older than this is long work, and the badge leaves it to the panel. */
+const LIVE_MINUTES = 10;
+/** An ended answer stays long enough to be read in the badge. */
+const ENDED_SECONDS = 8;
+
+/** The chat answer of this user that is on its way, or ended just now. Background work is never it. */
+export function loadLive({ tenantId, userId }: Owner): Promise<Live> {
+  return asTenant(tenantId, async (db) => {
+    const { rows } = await db.query<Run & { agent: string }>(
+      `SELECT a.slug AS agent, ${RUN} FROM runs r JOIN agents a ON a.id = r.agent_id
+        WHERE r.kind = 'chat' AND r.session_id IN (SELECT id FROM sessions WHERE user_id = $1)
+          AND r.created_at > now() - make_interval(mins => ${LIVE_MINUTES})
+          AND (r.ended_at IS NULL OR r.ended_at > now() - make_interval(secs => ${ENDED_SECONDS}))
+        ORDER BY r.ended_at IS NULL DESC, r.started_at IS NULL, r.created_at DESC LIMIT 1`,
+      [userId],
+    );
+    if (!rows.length) return null;
+    const { agent, ...run } = rows[0];
+    const steps = await db.query<Step>(
+      `SELECT ${STEP} FROM run_steps s WHERE s.run_id = $1
+        ORDER BY s.turn DESC, s.place DESC LIMIT 12`,
+      [run.id],
+    );
+    return { agent, run, steps: steps.rows.reverse() };
   });
 }
 

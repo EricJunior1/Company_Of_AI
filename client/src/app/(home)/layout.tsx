@@ -1,6 +1,7 @@
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import ActivityPanel from "@/modules/activity/ActivityPanel";
+import { LiveBadge } from "@/modules/activity/LiveBadge";
 import { auth } from "@/modules/auth/server";
 import Header from "@/modules/shell/Header";
 import ScreenTooSmall from "@/modules/shell/ScreenTooSmall";
@@ -29,6 +30,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
             {children}
           </main>
           <ActivityPanel />
+          <LiveBadge />
         </div>
       </div>
     </>

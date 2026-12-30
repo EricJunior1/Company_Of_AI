@@ -154,6 +154,7 @@ function Content() {
               key={run.id}
               run={run}
               steps={story.steps[run.id] ?? []}
+              who={who}
               startOpen={i === 0 || isActive(run)}
             />
           ))}

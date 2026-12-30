@@ -46,13 +46,14 @@ class PracticeAgent:
         turn = max((step.turn for step in run.steps), default=1)
         rounds = re.search(r"(\d+) rounds", run.task)
         if turn > int(rounds[1] if rounds else 2):
-            return Decision("I have what I need", answer=ANSWER)
+            return Decision("Putting the answer together", answer=ANSWER)
         kinds = [KINDS[turn % len(KINDS)]] if turn > 1 else [KINDS[0], KINDS[1], ("Read a page", "read_page")]
         calls = [
             ToolCall(title, tool, {"query": f"topic {turn}.{n}", "results": 5})
             for n, (title, tool) in enumerate(kinds, 1)
         ]
-        return Decision(f"Round {turn}: {len(calls)} to look up", calls)
+        summary = "Planning what to look up" if turn == 1 else "Checking one more source"
+        return Decision(summary, calls)
 
     async def use(self, run: Run, tool: str, input: dict[str, Any], at: Place) -> ToolResult:
         await asyncio.sleep(self.pace)

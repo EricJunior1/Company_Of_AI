@@ -3,7 +3,15 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { kindOf, OTHER } from "./stepKinds.ts";
-import { duration, EMPTY, fromSnapshot, withRun, withStep } from "./story.ts";
+import {
+  duration,
+  EMPTY,
+  fromSnapshot,
+  hostOf,
+  liveLines,
+  withRun,
+  withStep,
+} from "./story.ts";
 import type { Run, Step } from "./types.ts";
 
 const run = (id: string, createdAt: number, more: Partial<Run> = {}): Run => ({
@@ -100,4 +108,24 @@ test("every tool an agent can call has its own look", () => {
     assert.ok(!same || same === app, `${name} looks like another tool`);
     looks.set(kind.name, app ?? name);
   }
+});
+
+test("the badge says what was done and what is happening", () => {
+  const steps = [
+    { ...step("a", 1, 0, "Planning"), status: "done" as const },
+    step("a", 1, 1, "Search the web"),
+  ];
+  assert.deepEqual(liveLines(run("a", 1), steps), {
+    before: "Planning",
+    now: "Search the web",
+  });
+  assert.equal(liveLines(run("a", 1), []).now, "Thinking");
+  assert.equal(liveLines(run("a", 1, { status: "queued" }), []).now, "Sending");
+  const done = run("a", 1, { status: "done", endedAt: 2, result: "Hi" });
+  assert.deepEqual(liveLines(done, steps), { before: "Replied", now: "Hi" });
+});
+
+test("only web addresses have a host", () => {
+  assert.equal(hostOf("https://www.example.com/a"), "example.com");
+  assert.equal(hostOf("javascript:alert(1)"), "");
 });
