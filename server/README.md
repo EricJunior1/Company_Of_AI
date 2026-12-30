@@ -3,7 +3,7 @@
 Rust (axum + tokio), only for the parts that are always on and security-critical. One Cargo workspace, one binary per service.
 
 - `gateway`: the front door for the browser. Checks the login token, then reads the database as that user's tenant. Next: one WebSocket per office.
-- `policy`: every agent tool call passes here. It holds the keys and checks which tools are on, blocked sites and budget. Reading only for now; approvals and Cedar rules come later.
+- `policy`: every agent tool call passes here. It holds the keys and checks which tools are on, blocked sites and budget. Changes follow the founder's settings and happen only once (`ledger.rs`), and every model call asks here first (`model.rs`). Approvals and Cedar rules come later.
 - `sandbox`: lease, pause, resume and kill agent computers (E2B).
 
 Keep this small. Product logic belongs in `agent/` (Python) or `client/` (TypeScript).
@@ -28,10 +28,10 @@ Start reading at `gateway/src/lib.rs`.
 
 The same `call_id` twice gives the saved search, not a second bill. Start reading at `policy/src/lib.rs`.
 
-Run on http://localhost:8090 (needs `POLICY_TOKEN` and the search keys in `.env`):
+Run on http://localhost:8090 (the keys come from `.env`; without `POLICY_TOKEN` it makes one and shares it with the worker):
 
 ```
-docker compose --env-file .env -f infra/docker-compose.yml up policy
+docker compose up -d --build policy
 ```
 
 Test, with fake providers, so it is free. It needs a migrated test database, made once:
