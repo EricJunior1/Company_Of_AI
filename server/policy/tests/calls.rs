@@ -158,6 +158,21 @@ async fn gmail_can_be_read_but_not_written() {
 }
 
 #[tokio::test]
+async fn it_says_which_apps_are_connected_right_now() {
+    let office = office("Manager").await;
+    let url = office.url.replace("/v1/call", "/v1/apps");
+    let account = |status: &str, slug: &str| json!({ "id": "ca_1", "status": status, "toolkit": { "slug": slug }, "data": { "token": "secret" } });
+    let items = [account("EXPIRED", "gmail"), account("ACTIVE", "gmail"), account("ACTIVE", "hubspot"), account("EXPIRED", "notion"), account("INITIATED", "slack")];
+    Mock::given(path("/composio/connected_accounts"))
+        .and(wiremock::matchers::query_param("user_ids", office.tenant.to_string()))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({ "items": items })))
+        .mount(&office.internet)
+        .await;
+    let (status, linked) = post(url, json!({ "tenant_id": office.tenant })).await;
+    assert_eq!((status, linked), (200, json!({ "connected": ["gmail", "hubspot"], "expired": ["notion"] })));
+}
+
+#[tokio::test]
 async fn the_audit_log_keeps_what_matters_not_every_call() {
     let office = office("Manager").await; // starts with every tool but delete
     office.fake("/search", tavily(&["https://a.org"])).await;
@@ -498,4 +513,139 @@ async fn a_free_call_can_not_erase_the_cost_of_another() {
     body["tool"] = json!("gmail_search"); // costs nothing, with the call id of the search
     assert_eq!(post(office.url.clone(), body).await.0, 400);
     assert_eq!(office.see(spent).await, before);
+}
+
+/// The line of a turn where the agent thinks, so a model call has a place.
+async fn think(office: &Office) {
+    let sql = "INSERT INTO run_steps (tenant_id, run_id, turn, place, kind, title, status) VALUES ($1, $2, 1, 0, 'progress', 'T', 'running')";
+    sqlx::query(sql).bind(office.tenant).bind(office.run).execute(&office.owner).await.unwrap();
+}
+
+impl Office {
+    fn model(&self, most_in: u32) -> Value {
+        json!({ "call_id": Uuid::new_v4(), "tenant_id": self.tenant, "run_id": self.run, "turn": 1, "model": "gpt-6-luna",
+                "most_in": most_in, "most_out": 2000 })
+    }
+
+    async fn ask(&self, what: &str, body: Value) -> (u16, Value) {
+        post(self.url.replace("/v1/call", &format!("/v1/model/{what}")), body).await
+    }
+}
+
+#[tokio::test]
+async fn a_model_call_is_paid_from_the_same_budget() {
+    let office = office("Manager").await;
+    assert_eq!(office.ask("reserve", office.model(1000)).await.0, 403, "no turn is open");
+    think(&office).await;
+    let body = office.model(200_000); // at most 200,000 x $0.125 + 2,000 x $0.50 per million = $0.026
+    let (status, answer) = office.ask("reserve", body.clone()).await;
+    assert_eq!((status, answer["usd"].as_f64().map(|usd| (usd * 1e6).round())), (200, Some(26_000.0)), "{answer}");
+    assert_eq!(office.ask("reserve", body.clone()).await.0, 400, "every try is a new bill, so it needs a new id");
+
+    let done = json!({ "call_id": body["call_id"], "tenant_id": office.tenant, "run_id": office.run,
+                       "tokens_in": 10_000, "cached": 4_000, "tokens_out": 1_000 });
+    let real = 0.6e-3 + 0.04e-3 + 0.5e-3;
+    for _ in 0..2 {
+        let usd = office.ask("settle", done.clone()).await.1["usd"].as_f64().unwrap();
+        assert!((usd - real).abs() < 1e-9, "{usd}");
+    }
+    let saved = "SELECT jsonb_build_array(kind, name, provider, reserved, units->'tokens_out') FROM usage WHERE tenant_id = $1";
+    assert_eq!(office.see(saved).await, json!(["model", "gpt-6-luna", "openai", false, 1000]));
+
+    let mut unknown = office.model(1000);
+    unknown["model"] = json!("gpt-unknown");
+    assert_eq!(office.ask("reserve", unknown).await.0, 400, "a model without a price");
+}
+
+#[tokio::test]
+async fn no_model_call_when_paused_over_budget_or_asked_to_stop() {
+    let paused = office("Manager").await;
+    think(&paused).await;
+    paused.settings(json!({ "paused": true })).await;
+    assert_eq!(paused.ask("reserve", paused.model(1000)).await.1["error"], "refused");
+
+    let poor = office("Manager").await;
+    think(&poor).await;
+    poor.settings(json!({ "dailyUsd": 0.5 })).await; // room for 19 calls of $0.026
+    let calls = (0..25).map(|_| poor.model(200_000)).collect();
+    let answers = together(&poor.url.replace("/v1/call", "/v1/model/reserve"), calls).await;
+    assert_eq!(answers.iter().filter(|(status, _)| *status == 200).count(), 19);
+    assert!(answers.iter().filter(|(status, _)| *status != 200).all(|(_, answer)| answer["error"] == "over_budget"), "{answers:?}");
+
+    let month = office("Manager").await;
+    think(&month).await;
+    month.settings(json!({ "dailyUsd": 1000, "monthlyUsd": 1 })).await;
+    let old = "INSERT INTO usage (tenant_id, id, agent_id, kind, name, usd, created_at)
+               SELECT tenant_id, gen_random_uuid(), id, 'model', 'x', $2::text::numeric, date_trunc('month', now()) FROM agents WHERE tenant_id = $1";
+    month.run(old, json!(0.99)).await;
+    assert_eq!(month.ask("reserve", month.model(200_000)).await.1["error"], "over_budget");
+
+    let stopped = office("Manager").await;
+    think(&stopped).await;
+    sqlx::query("UPDATE runs SET stop_requested_at = now() WHERE id = $1").bind(stopped.run).execute(&stopped.owner).await.unwrap();
+    assert_eq!(stopped.ask("reserve", stopped.model(1000)).await.0, 403);
+}
+
+const LEDGER: &str = "SELECT jsonb_agg(jsonb_build_array(tool, status, external_id) ORDER BY created_at) FROM ledger WHERE tenant_id = $1";
+
+#[tokio::test]
+async fn on_allow_an_email_is_sent_once() {
+    let office = office("Manager").await;
+    office.settings(json!({ "send": "allow", "drafts": "allow", "edits": "never" })).await;
+    let sent = ResponseTemplate::new(200).set_body_json(json!({ "successful": true, "data": { "id": "m1", "threadId": "t1", "snippet": "secret words" } }));
+    office.fake("/composio/tools/execute/GMAIL_SEND_EMAIL", sent).await;
+
+    let email = json!({ "recipient_email": "a@b.c", "body": "secret words" });
+    let body = office.body("gmail_send", email.clone());
+    assert_eq!(post(office.url.clone(), body.clone()).await.0, 200);
+    let (status, again) = post(office.url.clone(), body.clone()).await; // the answer got lost, so our runtime asks again
+    assert_eq!((status, &again["data"]), (200, &json!({ "already_done": true, "id": "m1", "thread_id": "t1" })));
+    let (_, forgot) = office.call("gmail_send", email).await; // the model writes the same email again
+    assert_eq!(forgot["data"]["already_done"], true, "{forgot}");
+    assert_eq!(office.requests().await, 1, "sent more than once");
+
+    let mut other = body;
+    other["args"]["body"] = json!("other words");
+    assert_eq!(post(office.url.clone(), other).await.0, 400, "one id, two emails");
+    assert_eq!(office.see(LEDGER).await, json!([["gmail_send", "succeeded", "m1"]]));
+    let words = office.see("SELECT to_jsonb(count(*)) FROM ledger WHERE tenant_id = $1 AND to_jsonb(ledger)::text LIKE '%secret%'").await;
+    assert_eq!(words, json!(0), "the words of an email are in the ledger");
+    assert!(office.call("notion_update_row", json!({})).await.1["message"].as_str().unwrap().contains("Never"));
+    assert_eq!(office.see(AUDIT).await[0], json!(["gmail_send", "allowed"]));
+}
+
+#[tokio::test]
+async fn an_email_that_may_have_been_sent_is_not_sent_again() {
+    let office = office("Manager").await;
+    office.settings(json!({ "send": "allow" })).await;
+    office.fake("/composio/tools/execute/GMAIL_SEND_EMAIL", ResponseTemplate::new(504)).await;
+    let body = office.body("gmail_send", json!({ "recipient_email": "a@b.c" }));
+    assert_eq!(post(office.url.clone(), body.clone()).await.0, 502);
+    let (status, again) = post(office.url.clone(), body).await;
+    assert_eq!(status, 403);
+    assert!(again["message"].as_str().unwrap().contains("may have happened"), "{again}");
+
+    // A clear no is different: the same call may be tried again
+    let no = ResponseTemplate::new(200).set_body_json(json!({ "successful": true, "data": { "success": false, "error": "no such draft" } }));
+    office.fake("/composio/tools/execute/GMAIL_SEND_DRAFT", no).await;
+    let body = office.body("gmail_send_draft", json!({ "draft_id": "r1" }));
+    for _ in 0..2 {
+        assert_eq!(post(office.url.clone(), body.clone()).await.1["error"], "provider_error");
+    }
+    assert_eq!(office.requests().await, 3);
+    assert_eq!(office.see(LEDGER).await, json!([["gmail_send", "unknown", null], ["gmail_send_draft", "failed", null]]));
+}
+
+#[tokio::test]
+async fn an_edit_can_not_be_used_to_delete() {
+    let office = office("Manager").await;
+    office.settings(json!({ "edits": "allow" })).await;
+    for (tool, args) in [
+        ("notion_update_row", json!({ "row_id": "1", "delete_row": true })),
+        ("notion_rewrite_page", json!({ "page_id": "1", "new_children": [] })),
+        ("gmail_label", json!({ "message_id": "1", "add_label_ids": ["TRASH"] })),
+    ] {
+        assert_eq!(office.call(tool, args).await.1["error"], "refused", "{tool}");
+    }
+    assert_eq!(office.requests().await, 0);
 }
