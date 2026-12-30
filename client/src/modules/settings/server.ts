@@ -4,6 +4,7 @@ import { record } from "@/modules/audit/server";
 import type { Owner } from "@/modules/auth/session";
 import { asTenant } from "@/modules/db/tenant";
 import { DEFAULTS, type Settings } from "./options";
+import { currentZone } from "./times";
 
 /** Null if the company never saved any. A setting added later starts with its default. */
 export function loadSettings(tenantId: string): Promise<Settings | null> {
@@ -20,7 +21,7 @@ export function startTimeZone(tenantId: string, timeZone: string) {
   return asTenant(tenantId, (db) =>
     db.query(
       "INSERT INTO company_settings (tenant_id, settings) VALUES ($1, $2) ON CONFLICT DO NOTHING",
-      [tenantId, { timeZone }],
+      [tenantId, { timeZone: currentZone(timeZone) }],
     ),
   );
 }

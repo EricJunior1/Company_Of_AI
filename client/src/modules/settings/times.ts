@@ -25,9 +25,29 @@ const ZONES: [id: string, name: string][] = [
   ["Pacific/Auckland", "Auckland"],
 ];
 
-/** Browsers still report India under its old name. */
-export const currentZone = (id: string) =>
-  id === "Asia/Calcutta" ? "Asia/Kolkata" : id;
+/** Browsers still report these under their old names, which Postgres and Linux no longer know. */
+const RENAMED: Record<string, string> = {
+  "Africa/Asmera": "Africa/Asmara",
+  "America/Buenos_Aires": "America/Argentina/Buenos_Aires",
+  "America/Catamarca": "America/Argentina/Catamarca",
+  "America/Cordoba": "America/Argentina/Cordoba",
+  "America/Godthab": "America/Nuuk",
+  "America/Indianapolis": "America/Indiana/Indianapolis",
+  "America/Jujuy": "America/Argentina/Jujuy",
+  "America/Louisville": "America/Kentucky/Louisville",
+  "America/Mendoza": "America/Argentina/Mendoza",
+  "Asia/Calcutta": "Asia/Kolkata",
+  "Asia/Katmandu": "Asia/Kathmandu",
+  "Asia/Rangoon": "Asia/Yangon",
+  "Asia/Saigon": "Asia/Ho_Chi_Minh",
+  "Atlantic/Faeroe": "Atlantic/Faroe",
+  "Europe/Kiev": "Europe/Kyiv",
+  "Pacific/Enderbury": "Pacific/Kanton",
+  "Pacific/Ponape": "Pacific/Pohnpei",
+  "Pacific/Truk": "Pacific/Chuuk",
+};
+
+export const currentZone = (id: string) => RENAMED[id] ?? id;
 
 /** "GMT+5:30", as it is today. */
 const offset = (timeZone: string) =>

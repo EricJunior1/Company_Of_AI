@@ -1,15 +1,17 @@
 "use client";
 
-// The side panel: everything one agent does, live. You talk to agents in the office; this shows, and stops.
+// The side panel: everything one agent does, live, and a box to write or speak to it.
 // It slides over the page: the office never changes size.
 import { MessageCircle, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Dropdown } from "@/modules/agent/Dropdown";
+import { MODELS } from "@/modules/agent/options";
 import { useAgentSettings } from "@/modules/agent/useAgentSettings";
 import { SOON } from "@/modules/office/agents";
 import { useFullView } from "@/modules/shell/store";
 import { AgentRow } from "./AgentRow";
+import { Composer } from "./Composer";
 import { Empty } from "./Empty";
 import { RunStory } from "./RunStory";
 import { useActivityPanel } from "./store";
@@ -66,10 +68,30 @@ function Content() {
     agent,
     session,
   );
-  const { team } = useAgentSettings(); // with the names the user gave them
+  const { team, settingsOf } = useAgentSettings(); // with the names the user gave them
   const who = team.find((a) => a.id === agent) ?? team[0];
   // Dev, Maya and Simran can't work yet: choosing one shows an empty mailbox and asks the server nothing
   const chosen = soon?.id ?? agent;
+
+  const model = settingsOf(agent).model;
+
+  // Like any chat: the newest is at the bottom, and it stays in view unless you scrolled up to read
+  const list = useRef<HTMLDivElement>(null);
+  const atEnd = useRef(true);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: every change of the story can make the list longer
+  useLayoutEffect(() => {
+    if (!ready)
+      atEnd.current = true; // another chat
+    else if (atEnd.current && list.current)
+      list.current.scrollTop = list.current.scrollHeight;
+  }, [ready, story]);
+
+  const sent = () => {
+    atEnd.current = true;
+    // A message always goes into the open chat. The first one also gives the chat its name
+    if (session) look(agent);
+    else if (!story.runs.length) reload();
+  };
 
   const newChat = async () => {
     const res = await fetch("/api/sessions", {
@@ -138,7 +160,13 @@ function Content() {
         </output>
       )}
 
-      <div className="min-h-0 flex-1 overflow-y-auto pr-2 pl-4 [scrollbar-gutter:stable]">
+      <div
+        ref={list}
+        onScroll={({ currentTarget: at }) => {
+          atEnd.current = at.scrollHeight - at.scrollTop - at.clientHeight < 40;
+        }}
+        className="min-h-0 flex-1 overflow-y-auto pr-2 pl-4 [scrollbar-gutter:stable]"
+      >
         {soon && <Empty key={soon.id} who={soon} place="agent" />}
         {!soon && ready && !story.runs.length && (
           <Empty
@@ -149,17 +177,26 @@ function Content() {
           />
         )}
         <ul hidden={soon !== null}>
-          {story.runs.map((run, i) => (
+          {story.runs.toReversed().map((run) => (
             <RunStory
               key={run.id}
               run={run}
               steps={story.steps[run.id] ?? []}
               who={who}
-              startOpen={i === 0 || isActive(run)}
+              startOpen={run === story.runs[0] || isActive(run)}
             />
           ))}
         </ul>
       </div>
+
+      {!soon && !who.laidOff && (
+        <Composer
+          key={agent}
+          who={who}
+          model={MODELS.find((m) => m.id === model)?.name ?? model}
+          onSent={sent}
+        />
+      )}
     </>
   );
 }

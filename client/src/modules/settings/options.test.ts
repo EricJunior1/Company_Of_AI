@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { cleanSites, DEFAULTS, parseSettings, problemsOf } from "./options.ts";
+import { currentZone } from "./times.ts";
 
 test("the starting settings have no problems and are accepted", () => {
   assert.deepEqual(problemsOf(DEFAULTS), {});
@@ -79,4 +80,11 @@ test("settings with a missing field or not an object are refused", () => {
   assert.equal(parseSettings(missingPaused), null);
   for (const notObject of [null, undefined, "text", 42])
     assert.equal(parseSettings(notObject), null);
+});
+
+test("a zone the browser still calls by its old name is saved under the new one", () => {
+  // Postgres refuses the old names, and then every budget check fails
+  assert.equal(currentZone("Asia/Calcutta"), "Asia/Kolkata");
+  assert.equal(currentZone("Europe/Kiev"), "Europe/Kyiv");
+  assert.equal(currentZone("Asia/Tokyo"), "Asia/Tokyo");
 });

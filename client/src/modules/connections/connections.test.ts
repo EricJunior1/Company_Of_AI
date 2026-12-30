@@ -47,6 +47,9 @@ test("search forgives short forms, spaces and typing mistakes", () => {
     quikbooks: "QuickBooks",
     grafanna: "Grafana",
     hubsport: "HubSpot",
+    gcal: "Google Calendar",
+    gdocs: "Google Docs",
+    conflunce: "Confluence",
   };
   for (const [typed, name] of Object.entries(first))
     assert.equal(search(typed)[0], name, typed);

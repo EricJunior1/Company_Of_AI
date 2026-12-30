@@ -4,6 +4,7 @@ import Image from "next/image";
 import { useState } from "react";
 import { toast } from "sonner";
 import type { Teammate } from "@/modules/office/agents";
+import { CopyButton, Thumbs } from "./ReplyActions";
 import { duration, isActive } from "./story";
 import { Trace } from "./Trace";
 import type { Run, Step } from "./types";
@@ -29,9 +30,12 @@ export function RunStory({
   return (
     <li className="border-b border-neutral-300 py-4 last:border-b-0">
       {run.kind === "chat" ? (
-        <p className="mb-3 ml-auto w-fit max-w-[88%] rounded-2xl bg-neutral-900 px-3.5 py-2 text-[13px] whitespace-pre-line wrap-anywhere text-white">
-          {run.task}
-        </p>
+        <div className="mb-2 flex flex-col items-end gap-0.5">
+          <p className="w-fit max-w-[88%] rounded-2xl bg-neutral-900 px-3.5 py-2 text-[13px] whitespace-pre-line wrap-anywhere text-white">
+            {run.task}
+          </p>
+          <CopyButton text={run.task} />
+        </div>
       ) : (
         <div className="mb-3">
           <p className="text-xs text-neutral-600">Background task</p>
@@ -74,13 +78,16 @@ export function RunStory({
         </p>
       )}
       {!active && (
-        <p
-          className="mt-2 text-xs text-neutral-600 tabular-nums"
-          title={`${NUMBERS.format(run.tokensIn)} in, ${NUMBERS.format(run.tokensOut)} out`}
-        >
-          {NUMBERS.format(tokens)} tokens · $
-          {run.usd.toFixed(run.usd < 0.01 ? 4 : 3)}
-        </p>
+        <div className="mt-1.5 -ml-1.5 flex items-center">
+          {run.result && <CopyButton text={run.result} />}
+          {run.result && <Thumbs />}
+          <p
+            className="ml-1.5 text-xs text-neutral-600 tabular-nums"
+            title={`${NUMBERS.format(run.tokensIn)} in, ${NUMBERS.format(run.tokensOut)} out`}
+          >
+            {NUMBERS.format(tokens)} tokens
+          </p>
+        </div>
       )}
     </li>
   );

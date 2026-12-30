@@ -1,8 +1,8 @@
 // What the panel shows when there is nothing yet, with one button to change that.
 import { useState } from "react";
-import { toast } from "sonner";
 import type { Teammate } from "@/modules/office/agents";
 import { Mailbox, Ufo } from "./EmptyArt";
+import { send } from "./send";
 
 /** "the manager", "the GTM lead" */
 const roleOf = ({ job }: Teammate) =>
@@ -24,22 +24,9 @@ export function Empty({
 
   const hello = async () => {
     setBusy(true);
-    const res = await fetch("/api/messages", {
-      method: "POST",
-      body: JSON.stringify({
-        id: crypto.randomUUID(),
-        agent: who.id,
-        text: `Hello ${who.name}!`,
-        timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-      }),
-    }).catch(() => null);
+    const sent = await send(who, `Hello ${who.name}!`, crypto.randomUUID());
     setBusy(false);
-    if (res?.ok) onSent?.();
-    else if (res?.status === 409)
-      toast.error(
-        `${who.name} is laid off. Hire them again under View all in the office.`,
-      );
-    else toast.error("Couldn't send it. Try again.");
+    if (sent) onSent?.();
   };
 
   return (
