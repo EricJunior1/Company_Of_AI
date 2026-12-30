@@ -2,6 +2,7 @@
 // A new tool of ours in shared/tools.json needs a line here (story.test.ts checks). Connected apps show their logo.
 import {
   Brain,
+  ClipboardList,
   createLucideIcon,
   FileText,
   GraduationCap,
@@ -38,6 +39,9 @@ const WebSearch = createLucideIcon("web-search", [
 export const THINKING: StepKind = { name: "Thinking", Icon: Brain };
 export const OTHER: StepKind = { name: "Tool", Icon: Wrench };
 const TOOLS: Record<string, StepKind> = {
+  add_card: { name: "Whiteboard", Icon: ClipboardList },
+  search: { name: "Web search", Icon: WebSearch }, // several searches at once
+  read_pages: { name: "Reading pages", Icon: FileText },
   search_web: {
     name: "Web search",
     Icon: WebSearch,

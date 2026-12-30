@@ -95,12 +95,19 @@ function Block({ name, children }: { name: string; children: string }) {
   );
 }
 
-/** { query: "x", results: 5 } as "query: x" and "results: 5" on their own lines. */
+/** { query: "x", results: 5 } as "query: x" and "results: 5" on their own lines. What is empty is left out. */
 function readable(input: unknown): string {
   if (typeof input !== "object" || input === null) return String(input);
   return Object.entries(input)
+    .filter(([, value]) => value !== "" && value !== null)
     .map(([name, value]) => {
-      const text = typeof value === "string" ? value : JSON.stringify(value);
+      const list =
+        Array.isArray(value) && value.every((v) => typeof v === "string");
+      const text = list
+        ? value.map((v) => `\n- ${v}`).join("")
+        : typeof value === "string"
+          ? value
+          : JSON.stringify(value);
       return `${name.replaceAll("_", " ")}: ${text}`;
     })
     .join("\n");

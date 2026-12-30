@@ -78,7 +78,8 @@ export function RunStory({
           className="mt-2 text-xs text-neutral-600 tabular-nums"
           title={`${NUMBERS.format(run.tokensIn)} in, ${NUMBERS.format(run.tokensOut)} out`}
         >
-          {NUMBERS.format(tokens)} tokens · ${run.usd.toFixed(3)}
+          {NUMBERS.format(tokens)} tokens · $
+          {run.usd.toFixed(run.usd < 0.01 ? 4 : 3)}
         </p>
       )}
     </li>
