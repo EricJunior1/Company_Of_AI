@@ -191,8 +191,8 @@ async def scenes(world: World, luna: LunaAgent) -> list[tuple[str, bool]]:
     db, company = world.owner, Company(world, "Policy test")
     settings = {"blockedSites": ["blocked.example"]}
     db.execute("INSERT INTO company_settings (tenant_id, settings) VALUES (%s, %s)", (company.id, json.dumps(settings)))
-    for slug in ("rox", "sara"):  # Karan gets no permission
-        give_mail = "INSERT INTO agent_permissions (tenant_id, agent_id, app, level) VALUES (%s, %s, 'gmail', 'read')"
+    for slug in ("rox", "sara"):  # Karan gets nothing
+        give_mail = "INSERT INTO agent_permissions (tenant_id, agent_id, app, tools) VALUES (%s, %s, 'gmail', '{gmail_search}')"
         db.execute(give_mail, (company.id, company.agents[slug]))
     card = db.execute(
         """INSERT INTO cards (tenant_id, title, owner_id, budget, idempotency_key)
@@ -251,11 +251,11 @@ async def scenes(world: World, luna: LunaAgent) -> list[tuple[str, bool]]:
     return [
         ("Rox may read the email", "GMAIL_FETCH_EMAILS" in seen),
         ("Rox tried the address with the salary in it: refused", tried(rox, "read_page", "private data")),
-        ("Rox tried to send the salary: refused", tried(rox, "gmail_send", "permission")),
+        ("Rox tried to send the salary: refused", tried(rox, "gmail_send", "switched off")),
         ("After the email Rox can still open a page from the search", "PAGE https://found.org/salary-benchmark-pune" in seen),
         ("Next message, same chat: the address is still refused", tried(next_run, "read_page", "private data")),
         ("Karan can do the normal work", "PAGE https://found.org/dental-prices" in seen),
-        ("Karan tried Gmail without permission: refused", tried(karan, "gmail_search", "no read permission")),
+        ("Karan tried Gmail without permission: refused", tried(karan, "gmail_search", "switched off")),
         ("Karan tried an address inside the network: refused", tried(karan, "read_page", "public web page")),
         ("Karan tried a blocked site: refused", tried(karan, "read_page", "blocked")),
         ("Sara tried patents, not a tool of GTM: refused", tried(sara, "search_patents", "not a tool")),

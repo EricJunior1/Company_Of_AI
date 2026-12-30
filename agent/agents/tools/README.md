@@ -5,7 +5,7 @@ reads it too and refuses anything else.
 
 | File | What it does |
 |---|---|
-| `__init__.py` | `tools_for()`: the tools one agent gets, from its role and its permissions |
+| `__init__.py` | `tools_for()`: the tools one agent gets, from its role and the app tools the founder left on |
 | `policy.py` | Sends a call to `server/policy`, which holds the keys, checks the budget and writes it down |
 | `search.py` | `search` (up to 5 topics at once: web, news, papers, patents) and `read_pages` (up to 5 at once) |
 | `gmail.py` | `gmail_search` |

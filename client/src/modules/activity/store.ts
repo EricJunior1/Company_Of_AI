@@ -13,8 +13,8 @@ type Panel = {
   close: () => void;
   look: (agent: AgentId, session?: string | null) => void;
   lookSoon: (who: Teammate) => void;
-  /** open the panel on this agent's current chat */
-  openChat: (agent: AgentId) => void;
+  /** open the panel on this agent's current chat, or on an older one */
+  openChat: (agent: AgentId, session?: string | null) => void;
 };
 
 export const useActivityPanel = create<Panel>((set) => ({
@@ -26,5 +26,6 @@ export const useActivityPanel = create<Panel>((set) => ({
   close: () => set({ open: false }),
   look: (agent, session = null) => set({ agent, session, soon: null }),
   lookSoon: (soon) => set({ soon }),
-  openChat: (agent) => set({ open: true, agent, session: null, soon: null }),
+  openChat: (agent, session = null) =>
+    set({ open: true, agent, session, soon: null }),
 }));

@@ -18,7 +18,6 @@ export type Settings = {
   warnAt: number;
   computerMinutes: number;
   whenStuck: "manager" | "me";
-  /** allow also sends what they wrote, unless `send` or `post` is never */
   drafts: Mode;
   edits: Mode;
   send: Mode;

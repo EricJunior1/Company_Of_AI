@@ -3,7 +3,9 @@
 // company, is connected once, and can never be reached by another company.
 // This only connects and disconnects. Agents use the apps through server/policy, never through here.
 import { z } from "zod";
-import { owner } from "@/modules/auth/session";
+import { record } from "@/modules/audit/server";
+import { type Owner, owner } from "@/modules/auth/session";
+import { asTenant } from "@/modules/db/tenant";
 import { APPS, type App, type Connection, connectionsFrom } from "./apps";
 
 const API = "https://backend.composio.dev/api/v3.1";
@@ -85,7 +87,7 @@ export async function loginPage(tenantId: string, app: App) {
     auth_config_id: await setupFor(app),
     user_id: tenantId,
     callback_url: new URL(
-      "/api/connections/done",
+      `/api/connections/${app.slug}/done`,
       process.env.BETTER_AUTH_URL,
     ).toString(),
   });
@@ -93,19 +95,40 @@ export async function loginPage(tenantId: string, app: App) {
 }
 
 /** Removes the company's accounts of this app, and asks the app to end our access. */
-export async function disconnect(tenantId: string, { slug }: App) {
-  for (const { id } of await accountsOf(tenantId, slug))
+export async function disconnect(me: Owner, { slug }: App) {
+  const accounts = await accountsOf(me.tenantId, slug);
+  for (const { id } of accounts)
     await composio("DELETE", `connected_accounts/${id}?revoke_on_delete=true`);
+  if (accounts.some((a) => a.status === "ACTIVE"))
+    await asTenant(me.tenantId, (db) =>
+      record(db, me, "app.disconnected", { app: slug }),
+    );
+}
+
+/** Writes a login that has just finished into the audit log. Composio says if it worked, not the browser. */
+export async function noteConnected(me: Owner, { slug }: App) {
+  const accounts = await accountsOf(me.tenantId, slug);
+  await asTenant(me.tenantId, async (db) => {
+    for (const { id: account, status } of accounts) {
+      if (status !== "ACTIVE") continue;
+      const { rowCount } = await db.query(
+        "SELECT 1 FROM audit_log WHERE action = 'app.connected' AND detail->>'account' = $1",
+        [account],
+      );
+      if (!rowCount)
+        await record(db, me, "app.connected", { app: slug, account });
+    }
+  });
 }
 
 /** Runs one request for the logged-in company. */
-export async function answer(run: (tenantId: string) => Promise<Response>) {
+export async function answer(run: (me: Owner) => Promise<Response>) {
   const me = await owner();
   if (!me) return new Response("not logged in", { status: 401 });
   if (!process.env.COMPOSIO_API_KEY)
     return new Response("COMPOSIO_API_KEY is not set", { status: 503 });
   try {
-    return await run(me.tenantId);
+    return await run(me);
   } catch (error) {
     console.error("connections:", error);
     return new Response("Composio can't be reached", { status: 502 });

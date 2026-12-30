@@ -33,7 +33,7 @@ export async function PUT(request: Request) {
   )
     return new Response("invalid agent settings", { status: 400 });
 
-  await saveAgent(me.tenantId, id, { name, voice, model, instructions });
+  await saveAgent(me, id, { name, voice, model, instructions });
   return new Response(null, { status: 204 });
 }
 
@@ -48,6 +48,6 @@ export async function PATCH(request: Request) {
   if (id === MANAGER && body.revoked)
     return new Response("the manager always stays", { status: 400 });
 
-  await revokeAgent(me.tenantId, id, body.revoked);
+  await revokeAgent(me, id, body.revoked);
   return new Response(null, { status: 204 });
 }

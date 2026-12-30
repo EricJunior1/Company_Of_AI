@@ -28,7 +28,7 @@ pub struct Caller {
 pub async fn find(tx: &mut Tx, call: &Call, tool: Option<&Tool>) -> Result<Caller, Error> {
     let app = tool.and_then(|t| t.app.clone()).unwrap_or_default();
     sqlx::query!(
-        "SELECT r.agent_id, r.agent_version, r.card_id, r.session_id, a.role, p.level AS \"level?\",
+        "SELECT r.agent_id, r.agent_version, r.card_id, r.session_id, a.role, p.tools AS \"tools?\",
                 a.revoked_at IS NOT NULL AS \"revoked!\",
                 (r.read_private_at IS NOT NULL OR s.read_private_at IS NOT NULL) AS \"read_private!\",
                 (r.status <> 'queued' AND r.ended_at IS NULL AND r.stop_requested_at IS NULL) AS \"working!\",
@@ -52,7 +52,7 @@ pub async fn find(tx: &mut Tx, call: &Call, tool: Option<&Tool>) -> Result<Calle
         card_id: row.card_id,
         session_id: row.session_id,
         read_private: row.read_private,
-        agent: Agent { revoked: row.revoked, working: row.working && row.step, role: row.role, permission: row.level },
+        agent: Agent { revoked: row.revoked, working: row.working && row.step, role: row.role, tools: row.tools },
     })
     .ok_or_else(|| Error::Refused("this company has no such run".into()))
 }

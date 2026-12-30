@@ -162,7 +162,7 @@ def seed_work(c, t):
                          " VALUES (%s, %s, %s, '1', 'gmail_send', 'abc', 'seed') RETURNING id", (tid, agent, t["card"]))
     c.execute("INSERT INTO usage (tenant_id, agent_id, kind, name, usd) VALUES (%s, %s, 'tool', 'search_web', 0.01)", (tid, agent))
     c.execute("INSERT INTO web_calls (tenant_id, agent_id, tool, query) VALUES (%s, %s, 'search_web', 'q')", (tid, agent))
-    c.execute("INSERT INTO agent_permissions (tenant_id, agent_id, app, level) VALUES (%s, %s, 'gmail', 'read')", (tid, agent))
+    c.execute("INSERT INTO agent_permissions (tenant_id, agent_id, app, tools) VALUES (%s, %s, 'gmail', '{gmail_search}')", (tid, agent))
     add_audit(c, t, "search_web")
 
 
@@ -210,7 +210,7 @@ def test_schema_enums_match_database(world):
              "Relation": ("memory_evidence", "relation"), "DreamLevel": ("dream_runs", "level"),
              "GoalStatus": ("goals", "status"), "CardStatus": ("cards", "status"), "CardEventKind": ("card_events", "kind"),
              "MessageKind": ("messages", "kind"), "ChangeMode": ("messages", "change_mode"),
-             "LedgerStatus": ("ledger", "status"), "PermissionLevel": ("agent_permissions", "level"),
+             "LedgerStatus": ("ledger", "status"),
              "WebCallStatus": ("web_calls", "status")}
     with psycopg.connect(world["owner"]) as c:
         for name, (table, col) in pairs.items():
@@ -359,7 +359,7 @@ def test_work_cannot_point_at_another_tenant(world):
         with session(world["app"], a["tenant"]) as c, pytest.raises(errors.ForeignKeyViolation):
             add_card(c, a, "x", **kw)
     with session(world["app"], a["tenant"]) as c, pytest.raises(errors.ForeignKeyViolation):
-        c.execute("INSERT INTO agent_permissions (tenant_id, agent_id, app, level) VALUES (%s, %s, 'slack', 'write')",
+        c.execute("INSERT INTO agent_permissions (tenant_id, agent_id, app, tools) VALUES (%s, %s, 'slack', '{}')",
                   (a["tenant"], b["agent"]))
 
 
@@ -487,8 +487,8 @@ def test_the_worker_has_exactly_these_rights(world):
 
 
 @pytest.mark.parametrize("attack", [
-    "UPDATE agent_permissions SET level = 'write'",
-    "INSERT INTO agent_permissions (tenant_id, agent_id, app, level) SELECT tenant_id, agent_id, 'slack', 'write' FROM runs",
+    "UPDATE agent_permissions SET tools = '{gmail_send}'",
+    "INSERT INTO agent_permissions (tenant_id, agent_id, app, tools) SELECT tenant_id, agent_id, 'slack', '{}' FROM runs",
     "UPDATE company_settings SET settings = '{\"dailyUsd\": 5000}'",
     "UPDATE cards SET budget = '{\"usd\": 5000}'",
     "UPDATE agents SET role = 'Manager'",
@@ -531,15 +531,16 @@ def test_every_change_of_an_agent_is_a_new_version(world):
     with session(world["app"], a["tenant"]) as c:
         first = version(c, a)
         c.execute("UPDATE agents SET name = 'New name', role_config = role_config WHERE id = %s", (a["agent"],))
-        c.execute("UPDATE agent_permissions SET level = level WHERE agent_id = %s", (a["agent"],))
+        c.execute("UPDATE agent_permissions SET tools = tools WHERE agent_id = %s", (a["agent"],))
         assert version(c, a) == first  # a name or nothing new is no version
         old_run = add_run(c, a, "before")
         c.execute("UPDATE agents SET role_config = '{\"model\": \"m2\"}' WHERE id = %s", (a["agent"],))
-        c.execute("UPDATE agent_permissions SET level = 'write' WHERE agent_id = %s", (a["agent"],))
+        c.execute("UPDATE agent_permissions SET tools = '{gmail_search,gmail_send}' WHERE agent_id = %s", (a["agent"],))
         c.execute("DELETE FROM agent_permissions WHERE agent_id = %s", (a["agent"],))
         rows = c.execute("SELECT version - %s, role_config->>'model', apps FROM agent_versions WHERE agent_id = %s AND version >= %s"
                          " ORDER BY version", (first, a["agent"], first)).fetchall()
-        assert rows == [(0, None, {"gmail": "read"}), (1, "m2", {"gmail": "read"}), (2, "m2", {"gmail": "write"}), (3, "m2", {})]
+        one_tool, two_tools = {"gmail": ["gmail_search"]}, {"gmail": ["gmail_search", "gmail_send"]}
+        assert rows == [(0, None, one_tool), (1, "m2", one_tool), (2, "m2", two_tools), (3, "m2", {})]
         new_run = add_run(c, a, "after")
         seen = dict(c.execute("SELECT id, agent_version - %s FROM runs WHERE id = ANY(%s)", (first, [old_run, new_run])).fetchall())
         assert seen == {old_run: 0, new_run: 3}  # a run keeps the version it began with

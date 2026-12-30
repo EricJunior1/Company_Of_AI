@@ -10,6 +10,6 @@ export async function PUT(request: Request) {
   const settings = parseSettings(await request.json().catch(() => null));
   if (!settings) return new Response("invalid settings", { status: 400 });
 
-  await saveSettings(me.tenantId, settings);
+  await saveSettings(me, settings);
   return new Response(null, { status: 204 });
 }

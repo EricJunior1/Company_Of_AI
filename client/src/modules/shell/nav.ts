@@ -1,5 +1,5 @@
 import type { ComponentType } from "react";
-import { HomeIcon, SettingsIcon } from "./icons";
+import { AuditIcon, HomeIcon, SettingsIcon } from "./icons";
 
 export type NavItem = {
   href: string;
@@ -11,6 +11,13 @@ export type NavItem = {
 export const NAV: NavItem[] = [
   { href: "/home", label: "Home", icon: HomeIcon },
 ];
+
+/** Below Connections, which opens a dialog and is no link. */
+export const AUDIT: NavItem = {
+  href: "/audit-log",
+  label: "Audit log",
+  icon: AuditIcon,
+};
 
 /** Sits at the bottom of the sidebar, above the user. */
 export const SETTINGS: NavItem = {

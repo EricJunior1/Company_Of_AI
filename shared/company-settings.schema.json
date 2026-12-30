@@ -18,7 +18,7 @@
     "warnAt": { "type": "integer", "minimum": 50, "maximum": 95, "description": "Percent of a budget at which the user is told" },
     "computerMinutes": { "type": "integer", "minimum": 0, "maximum": 600, "description": "Shared computer, whole company, per day. 0 switches it off" },
     "whenStuck": { "enum": ["manager", "me"] },
-    "drafts": { "$ref": "#/$defs/mode", "description": "Writing emails, documents and posts. allow: the agent also sends what it wrote, unless send or post is never" },
+    "drafts": { "$ref": "#/$defs/mode", "description": "Writing emails, documents and posts. Sending them is send, publishing them is post" },
     "edits": { "$ref": "#/$defs/mode", "description": "Changes in connected apps that can be undone" },
     "send": { "$ref": "#/$defs/mode", "description": "This and the four below are external or cannot be undone, so allow is a risk the founder takes" },
     "post": { "$ref": "#/$defs/mode" },

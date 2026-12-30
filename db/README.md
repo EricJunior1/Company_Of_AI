@@ -3,7 +3,7 @@
 Postgres 18 + pgvector. Plain SQL migrations, numbered (`0001_init.sql`, ...).
 
 - Every table has `tenant_id`; row-level security on every table. The `auth` schema is the one exception.
-- Work lives in `0009_work.sql`: goals, cards, messages, the ledger, `usage` (money), `web_calls` (every search and page) and `audit_log`.
+- Work lives in `0009_work.sql`: goals, cards, messages, the ledger, `usage` (money), `web_calls` (every search and page) and `audit_log`. Since `0015_tools_and_audit.sql`, `agent_permissions` holds the tools an agent has in each app.
 - Chats and runs live in `0010_runs.sql`: `sessions`, `runs`, `run_steps`. Changes are announced with NOTIFY (`activity` for the side panel, `dispatch` for the worker), ids only.
 - The worker connects with `WORKER_DATABASE_URL` (role `worker_user`, `0011_worker_role.sql`). It saves runs, steps and replies, and can't change permissions, settings or budgets, or make a run.
 - `app_dispatch` is the only role that sees across tenants: ids of unfinished runs, nothing else.

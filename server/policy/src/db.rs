@@ -11,7 +11,7 @@ use crate::caller::{self, Caller};
 use crate::error::Error;
 use crate::routes::{Answer, Call};
 use crate::rules::{self, Settings};
-use crate::tools::Tool;
+use crate::tools::{Kind, Tool};
 use crate::web::{Job, Page};
 
 pub type Tx = Transaction<'static, Postgres>;
@@ -40,7 +40,7 @@ pub async fn start(pool: &PgPool, call: &Call, tool: Option<&Tool>) -> Result<St
     // After the lock: a permission that was taken away while we waited counts.
     let caller = match caller::find(&mut tx, call, tool).await {
         Err(Error::Refused(why)) => {
-            audit(&mut tx, call, None, Some(&why)).await?;
+            audit(&mut tx, call, tool, None, Some(&why)).await?;
             tx.commit().await?;
             return Err(Error::Refused(why));
         }
@@ -49,9 +49,9 @@ pub async fn start(pool: &PgPool, call: &Call, tool: Option<&Tool>) -> Result<St
     let decision = decide(&mut tx, call, tool, &caller).await;
     match &decision {
         Ok(Start::Saved(_)) => {}
-        Ok(Start::Run(..)) => audit(&mut tx, call, Some(&caller), None).await?,
+        Ok(Start::Run(..)) => audit(&mut tx, call, tool, Some(&caller), None).await?,
         // a refusal is written down too
-        Err(Error::Refused(why) | Error::OverBudget(why) | Error::BadRequest(why)) => audit(&mut tx, call, Some(&caller), Some(why)).await?,
+        Err(Error::Refused(why) | Error::OverBudget(why) | Error::BadRequest(why)) => audit(&mut tx, call, tool, Some(&caller), Some(why)).await?,
         Err(_) => return decision, // nothing to keep
     }
     tx.commit().await?;
@@ -200,19 +200,38 @@ async fn reserve(tx: &mut Tx, call: &Call, caller: &Caller, job: Option<&Job>, m
     Ok(())
 }
 
-/// The arguments stay out of the log: they can hold private words. Web searches are in web_calls.
-/// No caller: the company has no such run. Nothing is written when there is no such company either.
-async fn audit(tx: &mut Tx, call: &Call, caller: Option<&Caller>, refused: Option<&str>) -> Result<(), sqlx::Error> {
+/// The log keeps what you may have to explain later, not every call:
+/// - every action that changes something in an app
+/// - reading an app: once per run and app
+/// - a refusal: once per run, tool and reason
+///
+/// Searches and opened pages are in web_calls, every step is in run_steps. The arguments stay out of the log,
+/// because they can hold private words. No caller: the company has no such run, or does not exist itself, and
+/// then nothing is written.
+async fn audit(tx: &mut Tx, call: &Call, tool: Option<&Tool>, caller: Option<&Caller>, refused: Option<&str>) -> Result<(), sqlx::Error> {
+    let app = tool.and_then(|t| t.app.as_deref());
+    let reading = refused.is_none() && tool.is_some_and(|t| t.kind == Kind::Read);
+    if reading && app.is_none() {
+        return Ok(());
+    }
+    let once = reading || refused.is_some();
     sqlx::query!(
         "INSERT INTO audit_log (tenant_id, actor, action, decision, reason, detail)
-         SELECT id, $2, $3, $4, $5, $6 FROM tenants WHERE id = $1",
+         SELECT id, $2, $3, $4, $5, $6 FROM tenants
+          WHERE id = $1 AND NOT ($7 AND EXISTS (
+                SELECT FROM audit_log l WHERE l.tenant_id = $1 AND l.detail->>'run_id' = $8 AND l.decision = $4
+                   AND CASE WHEN $4 = 'refused' THEN l.action = $3 AND l.reason = $5
+                       ELSE l.detail->>'app' = $9 AND l.detail->>'kind' = 'read' END))",
         call.tenant_id,
         caller.map_or("unknown".into(), |c| format!("agent:{}", c.agent_id)),
         call.tool,
         if refused.is_some() { "refused" } else { "allowed" },
         refused.unwrap_or_default(),
         json!({ "call_id": call.call_id, "run_id": call.run_id, "version": caller.map(|c| c.version), "turn": call.turn, "place": call.place,
-                "card_id": caller.map(|c| c.card_id) })
+                "card_id": caller.map(|c| c.card_id), "app": app, "kind": tool.map(|t| t.kind) }),
+        once,
+        call.run_id.to_string(),
+        app
     )
     .execute(&mut **tx)
     .await?;

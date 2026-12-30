@@ -2,4 +2,4 @@
 import { answer, listConnections } from "@/modules/connections/server";
 
 export const GET = () =>
-  answer(async (tenantId) => Response.json(await listConnections(tenantId)));
+  answer(async (me) => Response.json(await listConnections(me.tenantId)));

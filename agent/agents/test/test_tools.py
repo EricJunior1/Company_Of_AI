@@ -38,10 +38,10 @@ class FakePolicy:
         return httpx.Response(200, json={"call_id": call["call_id"], "usd": 0.008, "pages": pages})
 
 
-def use(fake, role="Researcher", permissions=None, caller=None):
+def use(fake, role="Researcher", apps=None, caller=None):
     policy = Policy("http://policy", "t", transport=httpx.MockTransport(fake))
     caller = caller or Caller(tenant_id=uuid4(), run_id=uuid4(), turn=1, place=1)
-    return {t.name: t for t in tools_for(policy, caller, role, permissions or {})}
+    return {t.name: t for t in tools_for(policy, caller, role, apps or {})}
 
 
 def run(tool, args, call_id="call_1"):
@@ -145,8 +145,9 @@ def test_long_pages_share_the_room():
 
 def test_an_agent_only_sees_what_it_may_use():
     assert set(use(FakePolicy())) == {"search", "read_pages"}
-    assert set(use(FakePolicy(), permissions={"gmail": "read"})) == {"search", "read_pages", "gmail_search"}
-    assert not {n for n in names_for("Manager", {"gmail": "write"}) if "send" in n or "draft" in n}
+    assert set(use(FakePolicy(), apps={"gmail": ["gmail_search"]})) == {"search", "read_pages", "gmail_search"}
+    assert set(use(FakePolicy(), role="Manager", apps={"gmail": []})) == {"search", "read_pages", "notion_search", "notion_read"}
+    assert not names_for("Manager", {}) & {"gmail_draft", "gmail_send", "gmail_trash"}  # only reading is built
 
 
 def test_every_tool_on_the_list_has_its_file():

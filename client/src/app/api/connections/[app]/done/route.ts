@@ -1,7 +1,9 @@
 // The app's login ends here, in its own small window: tell the dialog to look again, then close.
 // It says nothing about success, because the dialog asks Composio for that.
 import { HOME } from "@/modules/auth/flow";
+import { owner } from "@/modules/auth/session";
 import { CHANNEL } from "@/modules/connections/apps";
+import { findApp, noteConnected } from "@/modules/connections/server";
 
 const PAGE = `<!doctype html>
 <html lang="en">
@@ -19,5 +21,16 @@ const PAGE = `<!doctype html>
 </body>
 </html>`;
 
-export const GET = () =>
-  new Response(PAGE, { headers: { "content-type": "text/html" } });
+export async function GET(
+  _: Request,
+  { params }: RouteContext<"/api/connections/[app]/done">,
+) {
+  const app = findApp((await params).app);
+  const me = await owner();
+  if (app && me)
+    // The login itself is done, so trouble here must not keep the window open
+    await noteConnected(me, app).catch((error) =>
+      console.error("connections:", error),
+    );
+  return new Response(PAGE, { headers: { "content-type": "text/html" } });
+}

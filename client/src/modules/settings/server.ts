@@ -1,4 +1,7 @@
 // Server only. Reads and saves a company's settings, always as that company's tenant.
+import { changesOf } from "@/modules/audit/entry";
+import { record } from "@/modules/audit/server";
+import type { Owner } from "@/modules/auth/session";
 import { asTenant } from "@/modules/db/tenant";
 import { DEFAULTS, type Settings } from "./options";
 
@@ -12,13 +15,18 @@ export function loadSettings(tenantId: string): Promise<Settings | null> {
   });
 }
 
-export function saveSettings(tenantId: string, settings: Settings) {
-  return asTenant(tenantId, (db) =>
-    db.query(
+export function saveSettings(me: Owner, settings: Settings) {
+  return asTenant(me.tenantId, async (db) => {
+    const { rows } = await db.query<{ settings: Partial<Settings> }>(
+      "SELECT settings FROM company_settings FOR UPDATE",
+    );
+    await db.query(
       `INSERT INTO company_settings (tenant_id, settings) VALUES ($1, $2)
        ON CONFLICT (tenant_id) DO UPDATE
          SET settings = EXCLUDED.settings, updated_at = now()`,
-      [tenantId, settings],
-    ),
-  );
+      [me.tenantId, settings],
+    );
+    const changes = changesOf({ ...DEFAULTS, ...rows[0]?.settings }, settings);
+    if (changes.length) await record(db, me, "settings.changed", { changes });
+  });
 }

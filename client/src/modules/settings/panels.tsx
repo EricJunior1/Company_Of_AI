@@ -252,7 +252,7 @@ export function Permissions({ settings: s, problems, change }: PanelProps) {
       >
         <Permission
           label="Write drafts"
-          hint="Emails, documents and posts. On Allow, agents also send them."
+          hint="Emails, documents and posts. Sending them is a setting of its own."
           value={s.drafts}
           onChange={(drafts) => change({ drafts })}
         />

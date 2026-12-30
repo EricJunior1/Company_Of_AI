@@ -96,11 +96,15 @@ function useAria() {
 export function Switch({
   on,
   onChange,
+  label,
 }: {
   on: boolean;
   onChange: (on: boolean) => void;
+  /** names it when it is not in a Row */
+  label?: string;
 }) {
-  const { "aria-invalid": _, ...aria } = useAria();
+  const { "aria-invalid": _, ...row } = useAria();
+  const aria = label ? { "aria-label": label } : row;
   return (
     <button
       type="button"

@@ -83,9 +83,11 @@ impl Office {
         self.run("INSERT INTO company_settings (tenant_id, settings) VALUES ($1, $2)", settings).await;
     }
 
-    async fn permission(&self, level: &str) {
-        let sql = "INSERT INTO agent_permissions (tenant_id, agent_id, app, level) SELECT $1, id, 'gmail', $2->>0 FROM agents WHERE tenant_id = $1";
-        self.run(sql, json!([level])).await;
+    /// Exactly these Gmail tools are on for every agent of the company.
+    async fn gmail_tools(&self, tools: &[&str]) {
+        let sql = "INSERT INTO agent_permissions (tenant_id, agent_id, app, tools)
+                   SELECT $1, id, 'gmail', ARRAY(SELECT jsonb_array_elements_text($2)) FROM agents WHERE tenant_id = $1";
+        self.run(sql, json!(tools)).await;
     }
 
     async fn run(&self, sql: &str, value: Value) {
@@ -129,7 +131,7 @@ const AUDIT: &str = "SELECT jsonb_agg(jsonb_build_array(action, decision) ORDER 
 
 #[tokio::test]
 async fn gmail_can_be_read_but_not_written() {
-    let office = office("Manager").await;
+    let office = office("Researcher").await;
     let emails = ResponseTemplate::new(200).set_body_json(json!({ "successful": true, "error": null, "data": { "messages": [1] } }));
     Mock::given(method("POST"))
         .and(path("/composio/tools/execute/GMAIL_FETCH_EMAILS"))
@@ -139,8 +141,8 @@ async fn gmail_can_be_read_but_not_written() {
         .await;
 
     let search = json!({ "query": "from:priya" });
-    assert_eq!(office.call("gmail_search", search.clone()).await.0, 403, "no permission yet");
-    office.permission("read").await;
+    assert_eq!(office.call("gmail_search", search.clone()).await.0, 403, "nobody switched it on yet");
+    office.gmail_tools(&["gmail_search", "gmail_send"]).await;
     let (status, answer) = office.call("gmail_search", search).await;
     assert_eq!((status, &answer["data"]["messages"]), (200, &json!([1])), "{answer}");
 
@@ -153,6 +155,34 @@ async fn gmail_can_be_read_but_not_written() {
         ["GMAIL_SEND_EMAIL", "refused"]
     ]);
     assert_eq!(office.see(AUDIT).await, expected);
+}
+
+#[tokio::test]
+async fn the_audit_log_keeps_what_matters_not_every_call() {
+    let office = office("Manager").await; // starts with every tool but delete
+    office.fake("/search", tavily(&["https://a.org"])).await;
+    let good = ResponseTemplate::new(200).set_body_json(json!({ "successful": true, "error": null, "data": {} }));
+    for name in ["GMAIL_FETCH_EMAILS", "GMAIL_FETCH_MESSAGE_BY_MESSAGE_ID", "NOTION_SEARCH_NOTION_PAGE"] {
+        office.fake(&format!("/composio/tools/execute/{name}"), good.clone()).await;
+    }
+    for i in 0..5 {
+        assert_eq!(office.call("search_web", json!({ "query": format!("topic {i}") })).await.0, 200);
+        for tool in ["gmail_search", "gmail_read", "notion_search"] {
+            assert_eq!(office.call(tool, json!({})).await.0, 200, "{tool}");
+        }
+        for tool in ["gmail_send", "gmail_trash"] {
+            assert_eq!(office.call(tool, json!({})).await.0, 403, "{tool}");
+        }
+    }
+    // 30 calls, 4 rows: each app once, each refusal once
+    let one_run = json!([["gmail_search", "allowed"], ["notion_search", "allowed"], ["gmail_send", "refused"], ["gmail_trash", "refused"]]);
+    assert_eq!(office.see(AUDIT).await, one_run);
+
+    let next = add_run(&office.owner, office.tenant, office.agent).await;
+    let mut body = office.body("gmail_read", json!({}));
+    body["run_id"] = json!(next);
+    assert_eq!(post(office.url.clone(), body).await.0, 200);
+    assert_eq!(office.see("SELECT to_jsonb(count(*)) FROM audit_log WHERE tenant_id = $1").await, json!(5), "a new run counts again");
 }
 
 #[tokio::test]
@@ -312,9 +342,8 @@ async fn strangers_and_other_companies_get_nothing() {
 
 #[tokio::test]
 async fn the_run_says_who_is_calling_not_the_request() {
-    let office = office("Manager").await; // this Manager may read Gmail
-    office.permission("read").await;
-    let add = "INSERT INTO agents (tenant_id, name, role) VALUES ($1, 'Karan', 'Manager') RETURNING id";
+    let office = office("Manager").await; // may read Gmail
+    let add = "INSERT INTO agents (tenant_id, name, role) VALUES ($1, 'Karan', 'Researcher') RETURNING id";
     let karan: Uuid = sqlx::query_scalar(add).bind(office.tenant).fetch_one(&office.owner).await.unwrap(); // Karan may not
     let karans_run = add_run(&office.owner, office.tenant, karan).await;
     let emails = ResponseTemplate::new(200).set_body_json(json!({ "successful": true, "error": null, "data": {} }));
@@ -367,6 +396,8 @@ async fn only_an_active_run_can_use_tools() {
 async fn every_record_says_which_run_step_and_version() {
     let office = office("Manager").await;
     office.fake("/search", tavily(&["https://a.org"])).await;
+    let emails = ResponseTemplate::new(200).set_body_json(json!({ "successful": true, "error": null, "data": {} }));
+    office.fake("/composio/tools/execute/GMAIL_FETCH_EMAILS", emails).await;
     let change = "UPDATE agents SET role_config = $2 WHERE tenant_id = $1";
     office.run(change, json!({ "instructions": "Be brief" })).await; // the run began before this
     assert_eq!(office.call("search_web", json!({ "query": "topic" })).await.0, 200);
@@ -376,6 +407,7 @@ async fn every_record_says_which_run_step_and_version() {
         let sql = format!("SELECT jsonb_build_array(run_id, agent_version, turn, place) FROM {table} WHERE tenant_id = $1");
         assert_eq!(office.see(&sql).await, expected, "{table}");
     }
+    assert_eq!(office.call("gmail_search", json!({ "query": "x" })).await.0, 200);
     let log = "SELECT jsonb_build_array(detail->'run_id', detail->'version', detail->'turn', detail->'place') FROM audit_log WHERE tenant_id = $1";
     assert_eq!(office.see(log).await, expected);
 
@@ -402,7 +434,6 @@ async fn a_revoked_agent_loses_its_tools_in_the_middle_of_a_run() {
 #[tokio::test]
 async fn after_reading_an_email_it_can_not_open_a_made_up_address() {
     let office = office("Manager").await;
-    office.permission("read").await;
     office.fake("/search", tavily(&["https://found.org/a?x=1"])).await;
     let page = json!({ "success": true, "data": { "markdown": "Hello", "metadata": { "statusCode": 200 } } });
     office.fake("/fc/scrape", ResponseTemplate::new(200).set_body_json(page)).await;
@@ -459,7 +490,6 @@ async fn a_bad_address_and_an_unknown_run_are_written_down_too() {
 #[tokio::test]
 async fn a_free_call_can_not_erase_the_cost_of_another() {
     let office = office("Manager").await;
-    office.permission("read").await;
     office.fake("/search", tavily(&["https://a.org"])).await;
     let mut body = office.body("search_web", json!({ "query": "topic" }));
     assert_eq!(post(office.url.clone(), body.clone()).await.0, 200);

@@ -12,7 +12,7 @@ import {
   useFreshConnections,
 } from "@/modules/connections/store";
 import { ConnectionsIcon } from "./icons";
-import { NAV, type NavItem, SETTINGS } from "./nav";
+import { AUDIT, NAV, type NavItem, SETTINGS } from "./nav";
 import { useFullView } from "./store";
 import UserCard, { type ShellUser } from "./UserCard";
 
@@ -45,6 +45,7 @@ export default function Sidebar({
     label.toLowerCase().includes(search.trim().toLowerCase());
   const links = NAV.filter(({ label }) => found(label));
   const connections = found("Connections");
+  const audit = found(AUDIT.label);
 
   function toggle() {
     setFull(false);
@@ -122,8 +123,13 @@ export default function Sidebar({
                 </button>
               </li>
             )}
+            {audit && (
+              <li>
+                <SideLink item={AUDIT} />
+              </li>
+            )}
           </ul>
-          {links.length === 0 && !connections && (
+          {links.length === 0 && !connections && !audit && (
             <p className="px-[10px] text-sm text-neutral-600 rail:hidden">
               Nothing called "{search.trim()}"
             </p>

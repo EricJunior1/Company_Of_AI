@@ -11,16 +11,16 @@ type Context = RouteContext<"/api/connections/[app]">;
 export async function POST(_: Request, { params }: Context) {
   const app = findApp((await params).app);
   if (!app) return new Response("unknown app", { status: 404 });
-  return answer(async (tenantId) =>
-    Response.json({ url: await loginPage(tenantId, app) }),
+  return answer(async (me) =>
+    Response.json({ url: await loginPage(me.tenantId, app) }),
   );
 }
 
 export async function DELETE(_: Request, { params }: Context) {
   const app = findApp((await params).app);
   if (!app) return new Response("unknown app", { status: 404 });
-  return answer(async (tenantId) => {
-    await disconnect(tenantId, app);
+  return answer(async (me) => {
+    await disconnect(me, app);
     return new Response(null, { status: 204 });
   });
 }

@@ -84,6 +84,17 @@ export const ActivityIcon = ({ className }: IconProps) => (
   </svg>
 );
 
+/** A standing page with lines on it: what was written down. */
+export const AuditIcon = ({ className }: IconProps) => (
+  <Solid
+    className={className}
+    outline="M4 5.4 14.5 1.8 20 4.6v14L9.5 22.2 4 19.4z"
+  >
+    <path d="M4 5.4l5.5 2.8L20 4.6M9.5 8.2v14" />
+    <path d="M12 10.6l5.5-1.9M12 13.8l5.5-1.9M12 17l3.6-1.2" stroke="#475569" />
+  </Solid>
+);
+
 export const SettingsIcon = ({ className }: IconProps) => (
   <Solid className={className} outline="M2 8.5 7 3.5h10l5 5v7l-5 5H7l-5-5z">
     <path d="M2 8.5l5 5h10l5-5M7 13.5v7M17 13.5v7" />

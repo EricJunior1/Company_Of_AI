@@ -54,14 +54,14 @@ What policy asks, in this order. One "no" and the call does not happen. The agen
 | 4 | [One switch pauses everyone](#4-one-switch-pauses-everyone) | Governance |
 | 5 | [One agent can be laid off](#5-one-agent-can-be-laid-off) | Governance |
 | 6 | [One list of tools](#6-one-list-of-tools) | Tool policy |
-| 7 | [Each agent needs permission for each app](#7-each-agent-needs-permission-for-each-app) | Tool policy |
+| 7 | [You choose the tools of each agent](#7-you-choose-the-tools-of-each-agent) | Tool policy |
 | 8 | [Reading is allowed, acting is refused](#8-reading-is-allowed-acting-is-refused) | Tool policy |
 | 9 | [Only public pages, never blocked sites](#9-only-public-pages-never-blocked-sites) | Tool policy |
 | 10 | [After private data, no made-up addresses](#10-after-private-data-no-made-up-addresses) | Tool policy |
 | 11 | [Money is checked before it is spent](#11-money-is-checked-before-it-is-spent) | Budgets |
 | 12 | [Agents never see a key](#12-agents-never-see-a-key) | Security |
 | 13 | [Companies can't see each other](#13-companies-cant-see-each-other) | Security |
-| 14 | [Every decision is written down](#14-every-decision-is-written-down) | Audit |
+| 14 | [Everything that matters is written down](#14-everything-that-matters-is-written-down) | Audit |
 
 ---
 
@@ -101,7 +101,7 @@ What policy asks, in this order. One "no" and the call does not happen. The agen
 
 **Files:** [db/0012_versions_and_revoke.sql](db/0012_versions_and_revoke.sql) (`agent_versions`)
 
-**What it does:** Every change of an agent's role, instructions, model or app permissions saves a new version. No login of our own programs can change an old one. The database itself puts the version on each new run, whatever the program sent. The audit log, the costs and the web searches carry the run, the step and that version. The tools of each role are in `shared/tools.json`, so git has their history.
+**What it does:** Every change of an agent's role, instructions, model or app tools saves a new version. No login of our own programs can change an old one. The database itself puts the version on each new run, whatever the program sent. The audit log, the costs and the web searches carry the run, the step and that version. The tools of each role are in `shared/tools.json`, so git has their history.
 
 **Reason behind it:** "Why did it do that on Monday?" has no answer if the agent was changed on Tuesday and Monday's instructions are gone.
 
@@ -161,25 +161,25 @@ What policy asks, in this order. One "no" and the call does not happen. The agen
 | Could call any action it could name, such as `GMAIL_SEND_EMAIL` | "this tool does not exist" |
 | Every agent could use up the costly patent search | Only the Researcher and the Product manager have it |
 
-### 7. Each agent needs permission for each app
+### 7. You choose the tools of each agent
 
-**Files:** [db/0009_work.sql](db/0009_work.sql) (`agent_permissions`), [server/policy/src/rules.rs](server/policy/src/rules.rs) (`allowed`)
+**Files:** [db/0015_tools_and_audit.sql](db/0015_tools_and_audit.sql) (`agent_permissions`), [server/policy/src/rules.rs](server/policy/src/rules.rs) (`allowed`), [client/src/modules/agent/ToolsDialog.tsx](client/src/modules/agent/ToolsDialog.tsx)
 
-**What it does:** You connect Gmail once for the company. Then each agent needs its own permission for it: `read` or `write`. No row means no access.
+**What it does:** You connect Gmail once for the company. Then every tool of it is on or off for each agent, one by one. The Manager starts with all of them except deleting. Every other agent starts with none. A tool that is on still follows Settings, which decide if you are asked first. A change counts from the next tool call.
 
-**Reason behind it:** A company connecting its inbox does not mean that every agent should read it.
+**Reason behind it:** A company connecting its inbox does not mean that every agent should read it. And an agent that finds emails does not need to delete them.
 
 **Effect on the agent:**
 
 | Before | After |
 |---|---|
-| Connected for one is connected for all | Without permission: "this agent has no read permission for gmail. Only the founder can give it" |
+| Connected for one is connected for all | "gmail_search is switched off for this agent. Only the founder can switch it on" |
 
 ### 8. Reading is allowed, acting is refused
 
 **Files:** [shared/tools.json](shared/tools.json) (`kind`), [server/policy/src/rules.rs](server/policy/src/rules.rs) (`allowed`)
 
-**What it does:** Each tool has a kind: read, draft, edit, send, post, signup, spend or delete. Policy runs only `read`. Everything else needs the founder's approval, and without one it is refused, also with `write` permission.
+**What it does:** Each tool has a kind: read, draft, edit, send, post, signup, spend or delete. Policy runs only `read`. Everything else needs the founder's approval, and without one it is refused, also when the tool is switched on.
 
 **Reason behind it:** A wrong search costs a cent. A wrong email to a customer can't be taken back.
 
@@ -275,13 +275,20 @@ What policy asks, in this order. One "no" and the call does not happen. The agen
 
 ## Audit
 
-### 14. Every decision is written down
+### 14. Everything that matters is written down
 
-**Files:** [db/0009_work.sql](db/0009_work.sql) (`audit_log`, `web_calls`), [server/policy/src/db.rs](server/policy/src/db.rs) (`audit`)
+**Files:** [db/0009_work.sql](db/0009_work.sql) (`audit_log`, `web_calls`), [server/policy/src/db.rs](server/policy/src/db.rs) (`audit`), [client/src/modules/audit/server.ts](client/src/modules/audit/server.ts) (`record`)
 
-**What it does:** One row for every tool call policy decides on, allowed or refused: which agent, in which version, which run and step, which tool and why. A call for a run that doesn't exist is written down too. Rows can only be added. Each holds a hash of the row before it, so changing or removing one in the middle breaks the chain. Searches and opened pages are saved with their exact addresses. Private arguments, such as the words of an email search, stay out of the log.
+**What it does:** The audit log keeps what you may have to explain later, and not every small step:
 
-**Reason behind it:** "Why did the agent do that?" needs an answer you can prove.
+- every action of an agent that changes something in an app
+- the first time a run reads an app, such as Gmail
+- every refusal, once per run, tool and reason
+- every change you make yourself: settings, agents, their tools and connected apps
+
+Each row says who, when, what and why. For agents also the version, the run and the step. A call for a run that doesn't exist is written down too. Your own changes are saved together with their row, so one never exists without the other. Rows can only be added. Each holds a hash of the row before it, so changing or removing one in the middle breaks the chain, and the Audit log page tells you. Searches and opened pages are saved with their exact addresses in a table of their own. Private arguments, such as the words of an email search, stay out of the log.
+
+**Reason behind it:** "Why did the agent do that?" needs an answer you can prove. A log with thousands of rows a day also hides the one that matters.
 
 **Effect on the agent:**
 

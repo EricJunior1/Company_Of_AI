@@ -31,8 +31,18 @@ pub struct Agent {
     pub working: bool,
     pub revoked: bool,
     pub role: String,
-    /// Its permission for this tool's app: "read", "write", or none.
-    pub permission: Option<String>,
+    /// The tools the founder left on for it in this tool's app. None: never changed.
+    pub tools: Option<Vec<String>>,
+}
+
+impl Agent {
+    fn has(&self, tool: &Tool) -> bool {
+        match &self.tools {
+            Some(on) => on.contains(&tool.name),
+            // What a role starts with. The same rule is in client/src/modules/connections/tools.ts, which shows it.
+            None => self.role.eq_ignore_ascii_case("manager") && tool.kind != Kind::Delete,
+        }
+    }
 }
 
 /// `Err` holds the reason, in words the agent can pass on.
@@ -49,13 +59,8 @@ pub fn allowed(tool: &Tool, agent: &Agent, settings: &Settings) -> Result<(), St
     if !tool.is_for(&agent.role) {
         return Err(format!("{} is not a tool of the {}", tool.name, agent.role));
     }
-    if let Some(app) = &tool.app {
-        let level = agent.permission.as_deref();
-        let enough = level == Some("write") || (level == Some("read") && tool.kind == Kind::Read);
-        if !enough {
-            let needed = if tool.kind == Kind::Read { "read" } else { "write" };
-            return Err(format!("this agent has no {needed} permission for {app}. Only the founder can give it"));
-        }
+    if tool.app.is_some() && !agent.has(tool) {
+        return Err(format!("{} is switched off for this agent. Only the founder can switch it on", tool.name));
     }
     if tool.kind != Kind::Read {
         return Err(format!("{} needs the founder's approval, and approvals are not built yet", tool.name));
@@ -104,23 +109,33 @@ mod tests {
     use super::*;
     use crate::tools;
 
-    fn ask(tool: &str, role: &str, permission: Option<&str>) -> Result<(), String> {
-        let agent = Agent { revoked: false, working: true, role: role.into(), permission: permission.map(Into::into) };
+    fn ask(tool: &str, role: &str, on: Option<&[&str]>) -> Result<(), String> {
+        let tools = on.map(|names| names.iter().map(|name| name.to_string()).collect());
+        let agent = Agent { revoked: false, working: true, role: role.into(), tools };
         allowed(&tools::load().unwrap()[tool], &agent, &Settings::default())
     }
 
     #[test]
-    fn apps_need_the_founders_permission() {
-        assert!(ask("gmail_search", "Manager", None).is_err());
-        assert!(ask("gmail_search", "Manager", Some("read")).is_ok());
-        assert!(ask("gmail_search", "Manager", Some("write")).is_ok());
+    fn an_agent_has_only_the_app_tools_that_are_on() {
+        assert!(ask("gmail_search", "Researcher", Some(&["gmail_search"])).is_ok());
+        assert!(ask("gmail_read", "Researcher", Some(&["gmail_search"])).unwrap_err().contains("switched off"));
+        assert!(ask("gmail_search", "Manager", Some(&[])).is_err(), "all switched off");
+    }
+
+    #[test]
+    fn the_manager_starts_with_everything_but_deleting_and_the_others_with_nothing() {
+        assert!(ask("gmail_search", "Manager", None).is_ok());
+        assert!(ask("gmail_send", "Manager", None).unwrap_err().contains("approval"), "on, but it has to wait");
+        for tool in ["gmail_trash", "notion_delete_page"] {
+            assert!(ask(tool, "Manager", None).unwrap_err().contains("switched off"), "{tool}");
+        }
+        assert!(ask("notion_search", "GTM", None).unwrap_err().contains("switched off"));
     }
 
     #[test]
     fn drafts_and_sends_are_refused() {
-        assert!(ask("gmail_draft", "Manager", Some("read")).unwrap_err().contains("no write permission"));
-        for tool in ["gmail_draft", "gmail_send"] {
-            assert!(ask(tool, "Manager", Some("write")).unwrap_err().contains("approval"), "{tool}");
+        for tool in ["gmail_draft", "gmail_send", "gmail_trash"] {
+            assert!(ask(tool, "Manager", Some(&[tool])).unwrap_err().contains("approval"), "{tool}");
         }
     }
 
@@ -135,14 +150,14 @@ mod tests {
 
     #[test]
     fn pause_stops_everything() {
-        let agent = Agent { revoked: false, working: true, role: "Manager".into(), permission: None };
+        let agent = Agent { revoked: false, working: true, role: "Manager".into(), tools: None };
         let settings = Settings { paused: true, ..Default::default() };
         assert!(allowed(&tools::load().unwrap()["search_web"], &agent, &settings).is_err());
     }
 
     #[test]
     fn a_revoked_agent_has_no_tools() {
-        let agent = Agent { revoked: true, working: true, role: "Manager".into(), permission: None };
+        let agent = Agent { revoked: true, working: true, role: "Manager".into(), tools: None };
         let why = allowed(&tools::load().unwrap()["search_web"], &agent, &Settings::default()).unwrap_err();
         assert!(why.contains("switched this agent off"));
     }
@@ -160,7 +175,7 @@ mod tests {
 
     #[test]
     fn a_run_that_is_over_has_no_tools() {
-        let agent = Agent { revoked: false, working: false, role: "Manager".into(), permission: None };
+        let agent = Agent { revoked: false, working: false, role: "Manager".into(), tools: None };
         assert!(allowed(&tools::load().unwrap()["search_web"], &agent, &Settings::default()).is_err());
     }
 

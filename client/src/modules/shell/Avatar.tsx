@@ -27,12 +27,15 @@ const CLOUD =
 export default function Avatar({
   id,
   image,
+  className = "size-9 rounded-[10px]",
 }: {
   id: string;
   image?: string | null;
+  /** how big and how round */
+  className?: string;
 }) {
   const [broken, setBroken] = useState(false);
-  const shape = "size-9 shrink-0 rounded-[10px]";
+  const shape = `shrink-0 ${className}`;
 
   if (image && !broken) {
     return (

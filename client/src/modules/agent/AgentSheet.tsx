@@ -1,12 +1,13 @@
 // The panel that slides in from the right when an agent is clicked: who they are, and what you can
 // change about them. Give it key={agent id}, so another agent starts with a fresh form.
-import { Check, Loader2, MessageCircle, Plug, Volume2, X } from "lucide-react";
+import { Check, Loader2, MessageCircle, Volume2, X } from "lucide-react";
 import Image from "next/image";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useActivityPanel } from "@/modules/activity/store";
 import type { AgentLook } from "@/modules/office/agents";
 import { OpenAILogo, RoleArt, WorkArt } from "./art";
+import { ConnectedApps } from "./ConnectedApps";
 import { Dropdown } from "./Dropdown";
 import { LayoffDialog } from "./LayoffDialog";
 import {
@@ -217,17 +218,7 @@ export function AgentSheet({
           )}
         </Section>
 
-        <section className="py-3">
-          <h3 className="mb-1.5 text-[13px] font-medium text-neutral-900">
-            Connected apps
-          </h3>
-          <div className="flex items-center justify-center gap-2 rounded-md border border-dashed border-neutral-300 px-3 py-3">
-            <Plug className="size-4 text-neutral-600" aria-hidden="true" />
-            <p className="text-[13px] text-neutral-600">
-              No apps connected yet
-            </p>
-          </div>
-        </section>
+        <ConnectedApps agent={{ ...agent, name: saved.name }} />
       </div>
 
       <footer className="flex justify-end gap-2 border-t border-neutral-300 px-4 py-3">

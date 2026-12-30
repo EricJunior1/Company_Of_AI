@@ -3,7 +3,7 @@
 Rust (axum + tokio), only for the parts that are always on and security-critical. One Cargo workspace, one binary per service.
 
 - `gateway`: the front door for the browser. Checks the login token, then reads the database as that user's tenant. Next: one WebSocket per office.
-- `policy`: every agent tool call passes here. It holds the keys and checks permission, blocked sites and budget. Reading only for now; approvals and Cedar rules come later.
+- `policy`: every agent tool call passes here. It holds the keys and checks which tools are on, blocked sites and budget. Reading only for now; approvals and Cedar rules come later.
 - `sandbox`: lease, pause, resume and kill agent computers (E2B).
 
 Keep this small. Product logic belongs in `agent/` (Python) or `client/` (TypeScript).

@@ -12,5 +12,18 @@
     "voice": { "type": "string", "description": "A Sarvam bulbul:v4-flash speaker, one of VOICES in client/src/modules/agent/options.ts" },
     "model": { "enum": ["gpt-6-luna", "gpt-6.2-sol", "gpt-6.1-terra", "gpt-6.3-astra", "gpt-5.4-mini"] },
     "instructions": { "type": "string", "maxLength": 2000, "description": "Added after the role's own persona; never replaces it" }
+  },
+  "$defs": {
+    "Tools": {
+      "description": "PUT /api/agents/tools: which tools of a connected app this agent has. The whole list is sent, so sending it twice does no harm. Stored in agent_permissions. GET ?agent=rox answers { tools: { app: [names] }, modes }: apps that were never changed are missing, and modes are the settings that say if an action waits for a yes.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["agent", "app", "tools"],
+      "properties": {
+        "agent": { "enum": ["rox", "riya", "sara", "karan"] },
+        "app": { "enum": ["gmail", "notion"] },
+        "tools": { "type": "array", "uniqueItems": true, "items": { "type": "string", "description": "A name from shared/tools.json, of this app" } }
+      }
+    }
   }
 }

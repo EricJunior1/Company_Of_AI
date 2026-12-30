@@ -34,7 +34,6 @@
     },
     "ChangeMode": { "enum": ["interrupt", "after"], "description": "For a change: stop the current step, or wait for it" },
     "LedgerStatus": { "enum": ["started", "succeeded", "failed", "unknown"] },
-    "PermissionLevel": { "enum": ["read", "write"], "description": "No row means the agent can't see the app" },
     "WebCallStatus": { "enum": ["running", "succeeded", "failed"] }
   }
 }
