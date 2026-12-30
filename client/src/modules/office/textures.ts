@@ -1,7 +1,8 @@
 // Text and drawings on the boards are painted once onto a 2D canvas and used as a texture.
-// Cheaper than 3D text, and later the same function can paint real data (the agents' plan).
+// Cheaper than 3D text, and it is painted again only when a card changes.
 import { CanvasTexture, SRGBColorSpace } from "three";
-import type { Plan } from "./plan";
+import { inOrder, progressOf } from "@/modules/board/progress";
+import type { Card } from "@/modules/board/types";
 
 type Draw = (ctx: CanvasRenderingContext2D, w: number, h: number) => void;
 
@@ -32,32 +33,6 @@ function roundRect(
   ctx.roundRect(x, y, w, h, r);
 }
 
-function sticky(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  color: string,
-  lines: string[],
-  tilt: number,
-) {
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(tilt);
-  ctx.shadowColor = "rgba(0,0,0,0.12)";
-  ctx.shadowBlur = 8;
-  ctx.shadowOffsetY = 4;
-  ctx.fillStyle = color;
-  ctx.fillRect(-70, -60, 140, 120);
-  ctx.shadowColor = "transparent";
-  ctx.fillStyle = "#3b3b3b";
-  ctx.font = `600 22px ${HAND}`;
-  ctx.textAlign = "center";
-  lines.forEach((l, i) => {
-    ctx.fillText(l, 0, -18 + i * 30);
-  });
-  ctx.restore();
-}
-
 /** Cuts a line that is too long for its place, ending it with "...". */
 function fit(ctx: CanvasRenderingContext2D, text: string, width: number) {
   if (ctx.measureText(text).width <= width) return text;
@@ -67,98 +42,46 @@ function fit(ctx: CanvasRenderingContext2D, text: string, width: number) {
   return `${cut.trimEnd()}...`;
 }
 
-const NOTES = [
-  { color: "#ffe27a", x: 900, y: 120, tilt: 0.06 },
-  { color: "#ffc2d1", x: 905, y: 300, tilt: -0.05 },
-  { color: "#bfe3ff", x: 905, y: 470, tilt: 0.04 },
-];
+const ROWS = 6;
 
-/** Whiteboard: paints a plan (plan.ts). What does not fit is counted, not squeezed in. */
-export const drawPlanBoard =
-  (plan: Plan): Draw =>
+/** Whiteboard: the name of every card and how far it is. All the rest is in the dialog behind it. */
+export const drawBoard =
+  (cards: Card[]): Draw =>
   (ctx, w, h) => {
     ctx.fillStyle = "#fbfbfa";
     ctx.fillRect(0, 0, w, h);
-    ctx.strokeStyle = "#2f3a4a";
     ctx.fillStyle = "#2f3a4a";
+    ctx.strokeStyle = "#2f3a4a";
     ctx.lineWidth = 4;
-    ctx.font = `700 46px ${HAND}`;
-    const title = fit(ctx, plan.title, 740);
-    ctx.fillText(title, 40, 70);
+    ctx.font = `700 50px ${HAND}`;
+    ctx.fillText("Our tasks", 50, 82);
     ctx.beginPath();
-    ctx.moveTo(40, 86);
-    ctx.lineTo(40 + ctx.measureText(title).width, 82);
+    ctx.moveTo(50, 100);
+    ctx.lineTo(50 + ctx.measureText("Our tasks").width, 95);
     ctx.stroke();
 
-    const steps = plan.steps.slice(0, 3);
-    ctx.font = `600 30px ${HAND}`;
-    steps.forEach((label, i) => {
-      const x = 60 + i * 270;
-      roundRect(ctx, x, 150, 200, 90, 14);
-      ctx.stroke();
-      ctx.textAlign = "center";
-      ctx.fillText(fit(ctx, label, 176), x + 100, 206);
-      ctx.textAlign = "start";
-      if (i < steps.length - 1) {
-        ctx.beginPath();
-        ctx.moveTo(x + 210, 195);
-        ctx.lineTo(x + 262, 195);
-        ctx.lineTo(x + 248, 183);
-        ctx.moveTo(x + 262, 195);
-        ctx.lineTo(x + 248, 207);
-        ctx.stroke();
+    const rows = inOrder(cards);
+    const shown = rows.length > ROWS ? ROWS - 1 : rows.length;
+    ctx.font = `600 35px ${HAND}`;
+    rows.slice(0, shown).forEach((card, i) => {
+      const y = 172 + i * 74;
+      const part = progressOf(card);
+      ctx.fillStyle = part === 1 ? "#6b7280" : "#2f3a4a";
+      ctx.fillText(fit(ctx, card.title, 610), 50, y);
+      roundRect(ctx, 700, y - 25, 230, 22, 11);
+      ctx.fillStyle = "#e3e6ea";
+      ctx.fill();
+      if (part) {
+        roundRect(ctx, 700, y - 25, Math.max(22, 230 * part), 22, 11);
+        ctx.fillStyle = "#2e9d5b";
+        ctx.fill();
       }
+      ctx.fillStyle = part === 1 ? "#2e9d5b" : "#2f3a4a";
+      ctx.fillText(`${Math.round(part * 100)}%`, 952, y);
     });
-
-    // checklist
-    ctx.font = `500 28px ${HAND}`;
-    const shown = plan.tasks.length > 5 ? 4 : plan.tasks.length;
-    plan.tasks.slice(0, shown).forEach(({ text, done }, i) => {
-      const y = 312 + i * 46;
-      ctx.strokeRect(60, y - 24, 26, 26);
-      if (done) {
-        ctx.strokeStyle = "#2e9d5b";
-        ctx.beginPath();
-        ctx.moveTo(64, y - 10);
-        ctx.lineTo(72, y - 2);
-        ctx.lineTo(90, y - 26);
-        ctx.stroke();
-        ctx.strokeStyle = "#2f3a4a";
-      }
-      ctx.fillText(fit(ctx, text, 450), 104, y);
-    });
-    if (plan.tasks.length > shown)
-      ctx.fillText(
-        `+ ${plan.tasks.length - shown} more`,
-        104,
-        312 + shown * 46,
-      );
-
-    // red marker circle + deadline
-    if (plan.due) {
-      ctx.strokeStyle = "#e0523f";
-      ctx.lineWidth = 5;
-      ctx.beginPath();
-      ctx.ellipse(700, 390, 130, 46, -0.05, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.fillStyle = "#e0523f";
-      ctx.font = `700 30px ${HAND}`;
-      ctx.textAlign = "center";
-      ctx.fillText(fit(ctx, `Due: ${plan.due}`, 220), 700, 400);
-      ctx.textAlign = "start";
-    }
-
-    plan.notes.slice(0, NOTES.length).forEach((text, i) => {
-      const { x, y, color, tilt } = NOTES[i];
-      // two short lines: the first half of the words, then the rest
-      const words = text.split(" ");
-      const half = Math.ceil(words.length / 2);
-      ctx.font = `600 22px ${HAND}`;
-      const lines = [words.slice(0, half), words.slice(half)]
-        .map((l) => fit(ctx, l.join(" "), 128))
-        .filter(Boolean);
-      sticky(ctx, x, y, color, lines, tilt);
-    });
+    ctx.fillStyle = "#2f3a4a";
+    if (rows.length > shown)
+      ctx.fillText(`+ ${rows.length - shown} more`, 50, 172 + shown * 74);
   };
 
 // Which of the seven bars light up for each digit: top, upper right, lower right, bottom,

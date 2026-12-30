@@ -10,15 +10,15 @@ import { type ThreeEvent, useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { type Group, type MeshBasicMaterial, PlaneGeometry } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { useBoard } from "@/modules/board/store";
 import { useBakedMeshes, useCutaway } from "./baked";
 import { Clock } from "./Clock";
 import { Label } from "./Label";
-import { usePlan } from "./plan";
 import {
   canvasTexture,
+  drawBoard,
   drawDoorSign,
   drawNoticeBoard,
-  drawPlanBoard,
   drawScreen,
   drawWindow,
 } from "./textures";
@@ -147,11 +147,11 @@ export function OfficeModel({
 }
 
 function Boards() {
-  const current = usePlan((s) => s.plan);
-  const plan = useMemo(
-    () => canvasTexture(1100, 600, drawPlanBoard(current)),
-    [current],
-  );
+  const { cards, unwritten } = useBoard();
+  const plan = useMemo(() => {
+    const onWall = cards?.filter((c) => !unwritten.includes(c.id));
+    return canvasTexture(1100, 600, drawBoard(onWall ?? []));
+  }, [cards, unwritten]);
   useEffect(() => () => plan.dispose(), [plan]); // free the old picture
   const notice = useMemo(() => canvasTexture(520, 470, drawNoticeBoard), []);
   return (

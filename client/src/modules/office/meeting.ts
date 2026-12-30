@@ -93,6 +93,8 @@ export type Pose = {
   sway: number;
   /** how far each foot is ahead, and off the ground */
   feet: { ahead: number; up: number }[];
+  /** the right hand at the whiteboard: how far it is up there, 0 to 1, and where in its stroke */
+  writing?: { reach: number; stroke: number } | 0;
 };
 
 const [spot, ahead] = [new Vector3(), new Vector3()];

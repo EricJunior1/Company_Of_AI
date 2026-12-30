@@ -13,6 +13,7 @@ import {
   useState,
 } from "react";
 import {
+  type Camera,
   CanvasTexture,
   type Group,
   type Mesh,
@@ -30,7 +31,8 @@ const MOVE = 0.32; // seconds to get into a gesture, and out of it
 const BLINK = 0.16;
 const SIZE = 1.12; // a little bigger than life, so they are easy to see and click
 
-const calm = () =>
+/** Asked for less motion in the settings of the computer. */
+export const calm = () =>
   window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** 0 to 1 with a little swing past the end, which makes it feel alive. */
@@ -44,6 +46,12 @@ const mix = (a: Point, b: Point, k: number): Point => [
 ];
 const mixPose = (a: ArmPose, b: ArmPose | undefined, k: number): ArmPose =>
   b ? { elbow: mix(a.elbow, b.elbow, k), hand: mix(a.hand, b.hand, k) } : a;
+
+/** The turn that faces the person watching. */
+export function facing(camera: Camera) {
+  const eye = camera.getWorldDirection(direction);
+  return Math.atan2(-eye.x, -eye.z) * 0.85;
+}
 
 export function Agent({
   look,
@@ -113,6 +121,21 @@ export function Agent({
     if (called) greet();
   }, [called, greet]);
 
+  // Back at their place after a walk: stand still, exactly there
+  const walking = pose !== undefined;
+  useEffect(() => {
+    if (walking || !root.current) return;
+    root.current.position.set(...look.place);
+    root.current.rotation.set(0, root.current.rotation.y, 0);
+    ["foot_l", "foot_r"].forEach((name, i) => {
+      const { position } = nodes[`${look.id}_${name}`];
+      feet.current[i]?.position.copy(position);
+    });
+    shadow.current?.position.setY(0.02);
+    settled.current = false;
+    invalidate();
+  }, [walking, look, nodes, invalidate]);
+
   // Blink now and then
   useEffect(() => {
     if (calm()) return;
@@ -144,8 +167,10 @@ export function Agent({
     if (!root.current || !body.current) return;
     const now = performance.now();
 
+    let writing: Pose["writing"];
     if (pose) {
       const p = pose();
+      writing = p?.writing;
       root.current.visible = p !== null;
       if (!p) return;
       root.current.position.set(p.x, p.y, p.z);
@@ -156,9 +181,7 @@ export function Agent({
       // the shadow stays on the floor
       shadow.current?.position.setY(0.02 - p.y / size);
     } else {
-      // always face the person watching
-      const eye = camera.getWorldDirection(direction);
-      root.current.rotation.y = Math.atan2(-eye.x, -eye.z) * 0.85;
+      root.current.rotation.y = facing(camera);
     }
 
     let moment: Moment = {};
@@ -178,12 +201,17 @@ export function Agent({
       invalidate();
     }
 
-    if (g || !settled.current) {
+    if (writing) {
+      k = writing.reach;
+      moment = { right: atBoard(look, writing.stroke) };
+    }
+
+    if (g || writing || !settled.current) {
       const { shoulder, arm, rest } = look;
       bendArm(arms[0], 1, shoulder, mixPose(rest, moment.left, k), arm);
       bendArm(arms[1], -1, shoulder, mixPose(rest, moment.right, k), arm);
       feathers.follow(arms);
-      settled.current = !gesture.current;
+      settled.current = !gesture.current && !writing;
 
       const stretch = (moment.stretch ?? 0) * k;
       body.current.position.y = (moment.jump ?? 0) * Math.max(0, k);
@@ -295,6 +323,16 @@ export function Agent({
 }
 
 const direction = new Vector3();
+
+/** The right hand up at the board, in small strokes. */
+const atBoard = ({ shoulder: [x, y] }: AgentLook, stroke: number): ArmPose => ({
+  elbow: [x + 0.12, y + 0.08, 0.3],
+  hand: [
+    x + Math.sin(stroke) * 0.1,
+    y + 0.36 + Math.sin(stroke * 2.3) * 0.05,
+    0.52,
+  ],
+});
 
 let shadowTexture: CanvasTexture | null = null;
 /** A soft dark spot, painted once and shared by everyone. */

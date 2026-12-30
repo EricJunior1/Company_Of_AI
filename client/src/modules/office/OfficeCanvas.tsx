@@ -11,6 +11,8 @@ import { Suspense, useEffect, useRef, useState } from "react";
 import { NeutralToneMapping } from "three";
 import { AgentSheet } from "@/modules/agent/AgentSheet";
 import { useAgentSettings } from "@/modules/agent/useAgentSettings";
+import { BoardDialog } from "@/modules/board/BoardDialog";
+import { useBoardLive } from "@/modules/board/store";
 import { useFullView } from "@/modules/shell/store";
 import { useOfficeDialog } from "@/modules/vault/store";
 import { Agent } from "./Agent";
@@ -20,10 +22,10 @@ import { Camera, type ZoomTo } from "./Camera";
 import { DecorDialog } from "./DecorDialog";
 import { ITEMS, modelOf, SLOTS, type SlotId, slotOf } from "./decor";
 import { loadLook, useLook } from "./look";
+import { Manager } from "./Manager";
 import { MeetingModel } from "./MeetingModel";
 import { OfficeDecor } from "./OfficeDecor";
 import { OfficeModel } from "./OfficeModel";
-import { PlanDialog } from "./PlanDialog";
 import { Room } from "./Room";
 import RoomCards from "./RoomCards";
 import { useUpload } from "./upload";
@@ -113,6 +115,7 @@ export default function OfficeCanvas({
   const calls = useRef(0);
   const [opened, setOpened] = useState<AgentId | null>(null); // whose sheet is out
   const { team, state, settingsOf, save, layOff, hire } = useAgentSettings();
+  useBoardLive();
   const inOffice = team.filter((a) => !a.laidOff);
   const openedAgent = inOffice.find((a) => a.id === opened);
   const [showStats, setShowStats] = useState(false);
@@ -255,14 +258,17 @@ export default function OfficeCanvas({
                 <OfficeModel onSelect={select} labels={!decor} />
                 <OfficeDecor picked={decor} onPick={pick} />
                 {/* not before we know who was laid off */}
-                {(state === "loading" ? [] : inOffice).map((look) => (
-                  <Agent
-                    key={look.id}
-                    look={look}
-                    onGreet={() => greet(look.id)}
-                    called={called?.id === look.id ? called.n : 0}
-                  />
-                ))}
+                {(state === "loading" ? [] : inOffice).map((look) => {
+                  const Body = look.id === MANAGER ? Manager : Agent;
+                  return (
+                    <Body
+                      key={look.id}
+                      look={look}
+                      onGreet={() => greet(look.id)}
+                      called={called?.id === look.id ? called.n : 0}
+                    />
+                  );
+                })}
               </>
             ) : (
               <MeetingModel onSelect={select} team={inOffice} onGreet={greet} />
@@ -336,7 +342,7 @@ export default function OfficeCanvas({
         />
       )}
 
-      {selected === "plan" && <PlanDialog onClose={() => setSelected(null)} />}
+      {selected === "plan" && <BoardDialog onClose={() => setSelected(null)} />}
 
       {decor && (
         <DecorDialog
