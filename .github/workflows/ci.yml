@@ -55,7 +55,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
-      - run: uv run --locked pytest test_db_isolation.py test_auth_db.py test_memory.py test_tools.py
+      - run: uv run --locked pytest test_db_isolation.py test_auth_db.py test_memory.py test_tools.py test_manager.py
         working-directory: agent/agents/test
       - run: uv run --locked pytest # agents' runs: side by side, after a crash, stopped
         working-directory: infra/workers
