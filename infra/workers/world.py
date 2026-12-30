@@ -48,11 +48,11 @@ class Company:
         add = "INSERT INTO sessions (tenant_id, agent_id, user_id) VALUES (%s, %s, %s) RETURNING id"
         return self.world.owner.execute(add, (self.id, self.agents[slug], self.user)).fetchone()["id"]
 
-    def give(self, slug: str, rounds: int, session: Any = None) -> Any:
+    def give(self, slug: str, rounds: int, session: Any = None, task: str = "") -> Any:
         kind = "chat" if session else "background"
         add = """INSERT INTO runs (tenant_id, agent_id, session_id, kind, title, task, idempotency_key)
                  VALUES (%s, %s, %s, %s, 'Practice', %s, %s) RETURNING id"""
-        values = (self.id, self.agents[slug], session, kind, f"{rounds} rounds", str(uuid.uuid4()))
+        values = (self.id, self.agents[slug], session, kind, task or f"{rounds} rounds", str(uuid.uuid4()))
         return self.world.owner.execute(add, values).fetchone()["id"]
 
 
@@ -65,9 +65,11 @@ class World:
                     "TEMPORAL_API_KEY": ""}  # fmt: skip
         self.workers: list[subprocess.Popen[bytes]] = []
 
-    def worker(self, *queues: str, pace: float = 0.3) -> subprocess.Popen[bytes]:
+    def worker(self, *queues: str, pace: float = 0.3, practice: bool = True) -> subprocess.Popen[bytes]:
+        """practice=False: the real agents."""
         env = {**self.env, "PRACTICE_PACE": str(pace)}
-        process = subprocess.Popen([sys.executable, "worker.py", *queues], cwd=HERE, env=env)
+        first = ["practice"] if practice else []
+        process = subprocess.Popen([sys.executable, "worker.py", *first, *queues], cwd=HERE, env=env)
         self.workers.append(process)
         return process
 
@@ -96,6 +98,18 @@ def wait(until: Callable[[], Any], seconds: float = 40) -> Any:
     return found
 
 
+async def start_temporal() -> WorkflowEnvironment:
+    """A server of its own. Downloads Temporal when it is not installed. It gets 5 seconds to start, too few on a busy computer."""
+    for last_try in (False, False, True):
+        try:
+            path = shutil.which("temporal")
+            return await WorkflowEnvironment.start_local(dev_server_existing_path=path, dev_server_log_level="error")
+        except RuntimeError:
+            if last_try:
+                raise
+    raise AssertionError("unreachable")
+
+
 @contextmanager
 def new_world() -> Iterator[World]:
     owner, worker = os.environ["DATABASE_URL"], os.environ["WORKER_DATABASE_URL"]
@@ -104,9 +118,7 @@ def new_world() -> Iterator[World]:
     name = f"ai_company_workers_{uuid.uuid4().hex[:8]}"
     database = sql.Identifier(name)
     loop = asyncio.new_event_loop()
-    temporal = loop.run_until_complete(  # downloads Temporal when it is not installed
-        WorkflowEnvironment.start_local(dev_server_existing_path=shutil.which("temporal"), dev_server_log_level="error")
-    )
+    temporal = loop.run_until_complete(start_temporal())
     with psycopg.connect(owner, autocommit=True) as db:
         db.execute(sql.SQL("CREATE DATABASE {}").format(database))
         try:

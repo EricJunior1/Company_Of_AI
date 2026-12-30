@@ -1,6 +1,7 @@
 """An agent without a model and without real tools: it waits, and gives made-up results. Free, and always the same.
 
-    uv run practice.py      3 agents get work at the same time, in the company you log in to
+    uv run worker.py practice     this agent takes every role, instead of the real ones
+    uv run practice.py            3 agents get work at the same time, in the company you log in to
 """
 
 from __future__ import annotations
@@ -14,9 +15,9 @@ from typing import Any
 from uuid import uuid4
 
 import psycopg
+from agent_runtime.shared.run import Decision, MayNotGoOn, Place, Run, ToolCall, ToolFailed, ToolResult
 from dotenv import load_dotenv
 
-from agent import Decision, Place, Run, ToolCall, ToolFailed, ToolResult
 from database import Connection, as_tenant, make_pool
 
 ANSWER = "This was a practice run: no model was asked and nothing was really looked up."
@@ -43,6 +44,8 @@ class PracticeAgent:
         if run.task.lower().startswith("hello"):
             reply = f"Hello! I'm your {run.role}. This is a practice reply: no model was asked."
             return Decision("Someone said hello", answer=reply)
+        if run.task.startswith("No money"):  # what server/policy says before a model call
+            raise MayNotGoOn("today's budget is used up")
         turn = max((step.turn for step in run.steps), default=1)
         rounds = re.search(r"(\d+) rounds", run.task)
         if turn > int(rounds[1] if rounds else 2):

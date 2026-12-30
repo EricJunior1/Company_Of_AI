@@ -7,8 +7,15 @@ Needs the local database. Makes its own database and its own Temporal server, an
 
 from __future__ import annotations
 
-import pytest
+from uuid import uuid4
 
+import pytest
+from agent_runtime.manager import Card
+from agent_runtime.shared.run import Run
+
+from context import Whiteboard, load_run
+from database import as_tenant, make_pool
+from worker import run as run_async
 from world import Company, new_world, wait
 
 
@@ -121,6 +128,17 @@ def test_chat_works_while_background_is_down(world, company):
     wait(ended(world, background))
 
 
+def test_no_money_for_a_thought_ends_the_run_at_once_and_says_why(world, company):
+    first = company.give("karan", 1)
+    world.worker()
+    wait(ended(world, first))  # the worker is up: starting it can take longer than what is measured here
+    poor = company.give("rox", 3, task="No money")
+    wait(ended(world, poor), 10)  # not after ten tries
+    run = world.run(poor)
+    assert run["status"] == "failed" and "today's budget is used up" in run["result"]
+    assert max(s["tries"] for s in world.steps(poor)) == 1
+
+
 def test_companies_stay_apart(world, company):
     other = Company(world, "Other")
     runs = [company.give("rox", 1), other.give("rox", 1)]
@@ -129,3 +147,47 @@ def test_companies_stay_apart(world, company):
     for owner, run in zip((company, other), runs, strict=True):
         assert {s["tenant_id"] for s in world.steps(run)} == {owner.id}
         assert shape(world.steps(run)) == ONE_ROUND
+
+
+def test_a_card_is_saved_once_and_the_next_message_knows_it(world, company):
+    """As worker_user, with only its rights: what add_card saves, and what an agent gets to know."""
+    chat, other = company.chat("rox"), Company(world, "Other")
+    first = company.give("rox", 1, chat, "Update the board")
+    add = "INSERT INTO messages (tenant_id, from_user_id, to_agent_id, session_id, run_id, text, idempotency_key) VALUES (%s, %s, %s, %s, %s, %s, %s)"
+    world.owner.execute(add, (company.id, company.user, company.agents["rox"], chat, first, "Update the board", "m1"))
+    second = company.give("rox", 1, chat, "How far is it?")
+    about = "INSERT INTO vault_files (tenant_id, user_id, name, content) VALUES (%s, %s, 'company-info.md', 'We sell AI receptionists.')"
+    world.owner.execute(about, (company.id, company.user))
+    card = Card(title="Leads board updated", for_role="GTM", goal="Do it", done_when=["a", "b"], deadline="2027-01-01T17:00:00+00:00")
+    call, seen = uuid4(), dict[str, Run]()
+
+    async def go():
+        async with make_pool(world.env["WORKER_DATABASE_URL"], 2) as pool:
+            async with as_tenant(pool, company.id) as db:
+                run = await load_run(db, str(first))
+            for _ in range(2):  # the step was done again after a crash
+                await Whiteboard(pool).add(run, call, card)
+            async with as_tenant(pool, company.id) as db:
+                seen["mine"] = await load_run(db, str(second))
+            other_run = other.give("rox", 1, other.chat("rox"), "How far?")
+            async with as_tenant(pool, other.id) as db:
+                seen["theirs"] = await load_run(db, str(other_run))
+
+    run_async(go())
+    saved = world.owner.execute("SELECT * FROM cards WHERE tenant_id = %s", (company.id,)).fetchall()
+    assert [(c["title"], c["status"], c["owner_id"], c["for_role"], c["made_by"]) for c in saved] == [
+        ("Leads board updated", "ready", None, "GTM", company.agents["rox"])
+    ]
+    events = world.owner.execute("SELECT kind FROM card_events WHERE card_id = %s", (saved[0]["id"],)).fetchall()
+    assert events == [{"kind": "created"}]
+    assert seen["mine"].chat == ["Founder: Update the board"] and "AI receptionists" in seen["mine"].company
+    assert seen["mine"].board == ['"Leads board updated": waiting, nobody has started, due Friday 01 January 2027, 17:00']
+    assert seen["theirs"].board == [] and seen["theirs"].chat == [] and seen["theirs"].company == ""
+
+
+def test_the_real_worker_without_keys_says_what_is_missing(world, company):
+    run = company.give("rox", 1, company.chat("rox"), "Hello")
+    world.env |= {"OPENAI_API_KEY": "", "POLICY_TOKEN": ""}
+    world.worker(practice=False)
+    wait(ended(world, run), 45)
+    assert world.run(run)["result"] == "Stopped: OPENAI_API_KEY and POLICY_TOKEN are not set in .env."
