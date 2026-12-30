@@ -19,9 +19,7 @@ A change answers `DONE: …` only when the app said so, and `FAILED: …` with t
 them apart by guessing, so nothing else may start with these words. Every model call goes through `../brain.py`, which
 asks policy first.
 
-Does every tool still work? `cd agent/agents/test; uv run agent_harness/apps_live.py` calls all 42, free: Notion for
-real inside one test page that it throws away, Gmail against a made-up mailbox. With `gmail` behind it, the real Gmail:
-it writes only to your own address.
+Test them for free, without a network: `cd agent/agents/test; uv run pytest test_tools.py`.
 
 To add one: a line in `shared/tools.json`, a function here, and for a new kind of web search a function in
 `server/policy/src/web.rs`.

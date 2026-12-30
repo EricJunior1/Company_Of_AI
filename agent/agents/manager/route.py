@@ -1,7 +1,7 @@
 """What the Manager does with a message: answer, do a quick job, write a card, or ask back.
 
 The Decision API decides, not the model that talks. It gives a probability, so code can choose the careful way when it is
-not sure. How often it is right: test/agent_harness/routing.py.
+not sure.
 """
 
 from __future__ import annotations

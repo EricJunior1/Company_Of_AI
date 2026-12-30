@@ -1,4 +1,4 @@
-//! The real policy server, but every provider is one fake address. For agent/agents/test/policy_agents.py.
+//! The real policy server, but every provider is one fake address. For tests with real agents.
 //! Needs APP_DATABASE_URL, POLICY_TOKEN and FAKE_INTERNET (for example http://host.docker.internal:58091).
 
 use std::{env, sync::Arc, time::Duration};
