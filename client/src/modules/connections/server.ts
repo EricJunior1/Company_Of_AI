@@ -49,6 +49,8 @@ async function composio(
   return res.json();
 }
 
+const isActive = ({ status }: { status: string }) => status === "ACTIVE";
+
 async function accountsOf(tenantId: string, slug?: string) {
   const query = new URLSearchParams({ user_ids: tenantId, limit: "100" });
   if (slug) query.set("toolkit_slugs", slug);
@@ -99,18 +101,24 @@ export async function disconnect(me: Owner, { slug }: App) {
   const accounts = await accountsOf(me.tenantId, slug);
   for (const { id } of accounts)
     await composio("DELETE", `connected_accounts/${id}?revoke_on_delete=true`);
-  if (accounts.some((a) => a.status === "ACTIVE"))
+  if (accounts.some(isActive))
     await asTenant(me.tenantId, (db) =>
       record(db, me, "app.disconnected", { app: slug }),
     );
 }
 
-/** Writes a login that has just finished into the audit log. Composio says if it worked, not the browser. */
+const LOOKS = 20;
+
+/** Writes a login that has just finished into the audit log. Composio says if it worked, not the browser, and it needs
+ * some seconds for that. */
 export async function noteConnected(me: Owner, { slug }: App) {
-  const accounts = await accountsOf(me.tenantId, slug);
+  let accounts = await accountsOf(me.tenantId, slug);
+  for (let i = 1; i < LOOKS && !accounts.some(isActive); i++) {
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+    accounts = await accountsOf(me.tenantId, slug);
+  }
   await asTenant(me.tenantId, async (db) => {
-    for (const { id: account, status } of accounts) {
-      if (status !== "ACTIVE") continue;
+    for (const { id: account } of accounts.filter(isActive)) {
       const { rowCount } = await db.query(
         "SELECT 1 FROM audit_log WHERE action = 'app.connected' AND detail->>'account' = $1",
         [account],

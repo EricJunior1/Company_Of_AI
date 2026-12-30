@@ -16,7 +16,7 @@ import { useConnections } from "./store";
 const HALF = Math.ceil(APPS.length / 2);
 
 export function ConnectionsDialog({ onClose }: { onClose: () => void }) {
-  const { connections, busy, problem, load, connect, disconnect } =
+  const { connections, busy, connecting, problem, load, connect, disconnect } =
     useConnections();
   const connected = connections?.filter((c) => c.state === "connected").length;
 
@@ -136,6 +136,7 @@ export function ConnectionsDialog({ onClose }: { onClose: () => void }) {
                 app={app}
                 connection={connections?.find((c) => c.slug === app.slug)}
                 busy={busy === app.slug}
+                connecting={connecting.includes(app.slug)}
                 disabled={Boolean(busy)}
                 onConnect={() => connect(app)}
                 onDisconnect={() => disconnect(app)}

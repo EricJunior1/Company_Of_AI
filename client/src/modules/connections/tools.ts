@@ -127,7 +127,7 @@ export const toolsOf = (app: string) =>
   (APP_TOOLS[app] ?? []).flatMap((group) => Object.keys(group.tools));
 
 /** What an agent has until the user changes it: the Manager everything but deleting, the others nothing.
- *  server/policy (rules.rs) and agent/agents/tools follow the same rule. */
+ *  server/policy (rules.rs) and agent/agents/shared/tools follow the same rule. */
 export const startTools = (role: string, app: string) =>
   role === "Manager"
     ? (APP_TOOLS[app] ?? [])

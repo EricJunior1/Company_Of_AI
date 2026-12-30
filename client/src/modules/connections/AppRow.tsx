@@ -15,6 +15,7 @@ export function AppRow({
   app,
   connection,
   busy,
+  connecting,
   disabled,
   onConnect,
   onDisconnect,
@@ -23,6 +24,8 @@ export function AppRow({
   connection?: Connection;
   /** this app is being connected or disconnected */
   busy: boolean;
+  /** its login is on its way */
+  connecting: boolean;
   /** some app is */
   disabled: boolean;
   onConnect: () => void;
@@ -30,7 +33,8 @@ export function AppRow({
 }) {
   const [sure, setSure] = useState(false);
   const on = connection?.state === "connected";
-  const expired = connection?.state === "expired";
+  const expired = connection?.state === "expired" && !connecting;
+  const action = on ? "Disconnect" : expired ? "Reconnect" : "Connect";
 
   return (
     <li className="flex h-16 items-center gap-3">
@@ -53,12 +57,14 @@ export function AppRow({
           {on
             ? (connection.account ?? "Connected")
             : expired
-              ? "Log in again"
-              : app.about}
+              ? "Access expired"
+              : connecting
+                ? "Connecting"
+                : app.about}
         </p>
       </div>
 
-      {busy ? (
+      {busy || (connecting && !on) ? (
         <span className="grid h-9 w-20 place-items-center">
           <Loader2
             className="size-4 animate-spin text-neutral-600"
@@ -91,12 +97,12 @@ export function AppRow({
       ) : (
         <button
           type="button"
-          aria-label={`${on ? "Disconnect" : "Connect"} ${app.name}`}
+          aria-label={`${action} ${app.name}`}
           disabled={disabled}
           onClick={() => (on ? setSure(true) : onConnect())}
           className={on ? light : dark}
         >
-          {on ? "Disconnect" : "Connect"}
+          {action}
         </button>
       )}
     </li>

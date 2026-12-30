@@ -82,5 +82,5 @@ export function connectionsFrom(accounts: Account[]): Connection[] {
   return [...found.values()];
 }
 
-/** The page that ends a login tells the open dialog about it on this BroadcastChannel. */
+/** The page that ends a login says here which app it was (its slug), and the open page looks again. */
 export const CHANNEL = "aikya-connections";
