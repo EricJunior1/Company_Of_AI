@@ -42,6 +42,8 @@ source = { editable = "../" }
 dependencies = [
     { name = "httpx" },
     { name = "langchain" },
+    { name = "langchain-openai" },
+    { name = "openai" },
     { name = "pydantic" },
 ]
 
@@ -49,6 +51,8 @@ dependencies = [
 requires-dist = [
     { name = "httpx", specifier = ">=0.27" },
     { name = "langchain", specifier = ">=1.7.0" },
+    { name = "langchain-openai", specifier = ">=1.8" },
+    { name = "openai", specifier = ">=3.74" },
     { name = "pydantic", specifier = ">=2.10" },
 ]
 

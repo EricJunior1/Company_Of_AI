@@ -3,7 +3,7 @@
     uv run pytest test_memory.py                          # MEMORY_EMBEDDER=openai to use the paid embeddings
 
 Covers finding, scopes, versions and rollback, learning from feedback, bad proposals, retries, and the agent plug-in.
-How well a real model learns is memory_demo.py. Results are at the bottom of this file.
+Results are at the bottom of this file.
 """
 
 from __future__ import annotations

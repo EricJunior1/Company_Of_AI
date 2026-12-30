@@ -464,6 +464,16 @@ WORKER_MAY = {
     ("runs", "UPDATE"): {"status", "result", "tokens_in", "tokens_out", "usd", "dispatched_at", "started_at", "ended_at"},
     ("run_steps", "UPDATE"): {"title", "status", "input", "output", "links", "tries", "started_at", "ended_at"},
     ("messages", "INSERT"): {"tenant_id", "from_agent_id", "session_id", "run_id", "text", "idempotency_key"},
+    # 0017: it adds cards that wait, and can't change one. It reads what an agent has to know
+    ("cards", "INSERT"): {"tenant_id", "title", "brief", "done_when", "for_role", "made_by", "deadline", "idempotency_key"},
+    ("cards", "SELECT"): {"tenant_id", "id", "title", "owner_id", "for_role", "deadline", "status", "status_reason",
+                          "done_when", "idempotency_key", "created_at", "updated_at"},
+    ("card_events", "INSERT"): "all", ("card_events", "SELECT"): {"tenant_id", "idempotency_key"},
+    ("agents", "SELECT"): {"tenant_id", "id", "name"},
+    ("messages", "SELECT"): {"tenant_id", "id", "session_id", "run_id", "from_user_id", "text", "created_at"},
+    ("sessions", "SELECT"): {"tenant_id", "id", "user_id"},
+    ("vault_files", "SELECT"): {"tenant_id", "user_id", "name", "content"},
+    ("company_settings", "SELECT"): {"tenant_id", "settings"},
 }
 
 
