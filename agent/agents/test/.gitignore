@@ -1,1 +1,12 @@
 runs/
+
+# experiments, demos and scripts that call paid models: kept on the maintainer's machine
+agent_harness/
+agent.py
+e2b_agent.py
+sandbox.py
+memory_bench.py
+memory_demo.py
+memory_world.py
+policy_agents.py
+search_live.py
