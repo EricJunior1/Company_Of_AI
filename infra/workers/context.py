@@ -32,6 +32,10 @@ EARLIER = """
 SELECT m.from_user_id IS NOT NULL AS founder, left(m.text, %s) AS text FROM messages m
   JOIN runs r ON r.tenant_id = m.tenant_id AND r.id = m.run_id
  WHERE r.session_id = %s AND (r.created_at, r.id) < (%s, %s) ORDER BY m.created_at DESC, m.id DESC LIMIT %s"""
+WAITS = """
+SELECT s.title FROM approvals p JOIN runs r ON r.tenant_id = p.tenant_id AND r.id = p.run_id
+  JOIN run_steps s ON s.tenant_id = p.tenant_id AND s.run_id = p.run_id AND s.turn = p.turn AND s.place = p.place
+ WHERE r.session_id = %s AND r.id <> %s AND p.status = 'waiting' ORDER BY p.asked_at"""
 ABOUT = """
 SELECT left(f.content, %s) AS text FROM vault_files f JOIN sessions s ON s.tenant_id = f.tenant_id AND s.user_id = f.user_id
  WHERE s.id = %s AND f.name = 'company-info.md'"""
@@ -53,6 +57,7 @@ async def load_run(db: Connection, id: str) -> Run:
     steps = [PastStep(**row) for row in await rows(STEPS, id)]
     session = run["session_id"]
     chat = await rows(EARLIER, CHAT_TEXT, session, run["created_at"], id, CHAT) if session else []
+    waits = await rows(WAITS, session, id) if session else []
     about = await rows(ABOUT, COMPANY, session) if session else []
     return Run(
         run["tenant_id"], run["id"], run["agent_id"], run["role"], run["task"], steps,
@@ -61,7 +66,8 @@ async def load_run(db: Connection, id: str) -> Run:
         wishes=run["role_config"].get("instructions") or "",
         apps=run["apps"],
         asked_at=run["created_at"].astimezone(zone),
-        chat=[f"{'Founder' if m['founder'] else 'You'}: {m['text']}" for m in reversed(chat)],
+        chat=[f"{'Founder' if m['founder'] else 'You'}: {m['text']}" for m in reversed(chat)]
+        + [f"You: This is not done yet. It waits until you press Accept or Reject on its card, words don't count: {w['title']}" for w in waits],
         board=[line_of(card, zone) for card in reversed(await rows(CARDS, BOARD))],
         company=about[0]["text"] if about else "",
     )  # fmt: skip

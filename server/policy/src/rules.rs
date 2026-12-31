@@ -35,6 +35,8 @@ pub struct Settings {
     pub signup: Mode,
     pub spend: Mode,
     pub delete: Mode,
+    /// How long an action waits for the founder before it is cancelled.
+    pub approval_days: i32,
 }
 
 impl Settings {
@@ -68,6 +70,7 @@ impl Default for Settings {
             signup: ask,
             spend: ask,
             delete: ask,
+            approval_days: 3,
         }
     }
 }
@@ -162,8 +165,15 @@ pub fn may_work(agent: &Agent, settings: &Settings) -> Result<(), String> {
     Ok(())
 }
 
+#[derive(Debug, PartialEq)]
+pub enum Allowed {
+    Now,
+    /// Once the founder has accepted it (`approval.rs`).
+    AfterYes,
+}
+
 /// `kind`: from `real_kind`.
-pub fn allowed(tool: &Tool, kind: Kind, agent: &Agent, settings: &Settings) -> Result<(), String> {
+pub fn allowed(tool: &Tool, kind: Kind, agent: &Agent, settings: &Settings) -> Result<Allowed, String> {
     may_work(agent, settings)?;
     if !tool.is_for(&agent.role) {
         return Err(format!("{} is not a tool of the {}", tool.name, agent.role));
@@ -172,8 +182,8 @@ pub fn allowed(tool: &Tool, kind: Kind, agent: &Agent, settings: &Settings) -> R
         return Err(format!("{} is switched off for this agent. Only the founder can switch it on", tool.name));
     }
     match settings.mode(kind) {
-        Mode::Allow => Ok(()),
-        Mode::Ask => Err(format!("{} needs the founder's approval, and approvals are not built yet", tool.name)),
+        Mode::Allow => Ok(Allowed::Now),
+        Mode::Ask => Ok(Allowed::AfterYes),
         Mode::Never => Err(format!("the founder has set this kind of action to Never ({})", tool.name)),
     }
 }
@@ -219,7 +229,7 @@ mod tests {
     use super::*;
     use crate::tools;
 
-    fn ask(tool: &str, role: &str, on: Option<&[&str]>) -> Result<(), String> {
+    fn ask(tool: &str, role: &str, on: Option<&[&str]>) -> Result<Allowed, String> {
         let tools = on.map(|names| names.iter().map(|name| name.to_string()).collect());
         let agent = Agent { revoked: false, working: true, role: role.into(), tools };
         let tool = &tools::load().unwrap()[tool];
@@ -236,7 +246,7 @@ mod tests {
     #[test]
     fn the_manager_starts_with_everything_but_deleting_and_the_others_with_nothing() {
         assert!(ask("gmail_search", "Manager", None).is_ok());
-        assert!(ask("gmail_send", "Manager", None).unwrap_err().contains("approval"), "on, but it has to wait");
+        assert_eq!(ask("gmail_send", "Manager", None), Ok(Allowed::AfterYes), "on, but it has to wait");
         for tool in ["gmail_trash", "notion_delete_page"] {
             assert!(ask(tool, "Manager", None).unwrap_err().contains("switched off"), "{tool}");
         }
@@ -246,14 +256,14 @@ mod tests {
     #[test]
     fn drafts_and_sends_wait_until_the_founder_allows_them() {
         for tool in ["gmail_draft", "gmail_send", "gmail_trash"] {
-            assert!(ask(tool, "Manager", Some(&[tool])).unwrap_err().contains("approval"), "{tool}");
+            assert_eq!(ask(tool, "Manager", Some(&[tool])), Ok(Allowed::AfterYes), "{tool}");
         }
         let agent = Agent { revoked: false, working: true, role: "Manager".into(), tools: None };
         let tools = tools::load().unwrap();
         let settings: Settings = serde_json::from_str(r#"{ "drafts": "allow", "send": "never" }"#).unwrap();
-        assert!(allowed(&tools["gmail_draft"], Kind::Draft, &agent, &settings).is_ok());
+        assert_eq!(allowed(&tools["gmail_draft"], Kind::Draft, &agent, &settings), Ok(Allowed::Now));
         assert!(allowed(&tools["gmail_send"], Kind::Send, &agent, &settings).unwrap_err().contains("Never"));
-        assert!(allowed(&tools["notion_update_row"], Kind::Edit, &agent, &settings).unwrap_err().contains("approval"));
+        assert_eq!(allowed(&tools["notion_update_row"], Kind::Edit, &agent, &settings), Ok(Allowed::AfterYes));
     }
 
     #[test]
@@ -377,6 +387,7 @@ mod tests {
             "signup: \"ask\",".into(),
             "spend: \"ask\",".into(),
             "delete: \"ask\",".into(),
+            format!("approvalDays: {},", ours.approval_days),
         ] {
             assert!(page.contains(&line), "options.ts no longer says {line}");
         }

@@ -54,9 +54,10 @@ class Answer(BaseModel):
 class NotDone(Exception):
     """The call was refused or failed. The text is written for the model. code: `Error` in the contract."""
 
-    def __init__(self, why: str, code: str = "refused") -> None:
+    def __init__(self, why: str, code: str = "refused", seconds: float = 0) -> None:
         super().__init__(why)
         self.code = code
+        self.seconds = seconds  # with needs_approval: how long the founder has
 
 
 class NoAnswer(Exception):
@@ -121,16 +122,16 @@ class Policy:
             raise NoAnswer(f"the policy server can't be reached ({type(e).__name__})") from e
         if reply.is_success:
             return reply.content
-        error, why = read_error(reply)
+        error, why, seconds = read_error(reply)
         if error in ("internal", "unauthorized"):
             raise NoAnswer(why)
-        raise NotDone(why, error)
+        raise NotDone(why, error, seconds)
 
 
-def read_error(reply: httpx.Response) -> tuple[str, str]:
-    """The name and the message (`Error` in the contract). Anything else does not come from policy itself."""
+def read_error(reply: httpx.Response) -> tuple[str, str, float]:
+    """The name, the message and how long it waits (`Error` in the contract). Anything else does not come from policy itself."""
     try:
         body = reply.json()
-        return body["error"], body["message"]
+        return body["error"], body["message"], body.get("wait_seconds") or 0
     except (ValueError, KeyError, TypeError):
-        return "internal", f"error {reply.status_code}"
+        return "internal", f"error {reply.status_code}", 0

@@ -1,4 +1,4 @@
-"""Carries work from Postgres to Temporal. The web app only writes a row, so it never has to reach Temporal, and
+"""Carries work, Stop and the founder's decisions from Postgres to Temporal. The web app only writes a row, so it never has to reach Temporal, and
 nothing is lost while Temporal is down: the row waits. Doing something twice is harmless, so many can run at once.
 """
 
@@ -22,15 +22,18 @@ from workflow import RunWorkflow
 LOOK_AGAIN = 5  # seconds. Postgres wakes us at once; this is for when that message got lost
 BATCH = 200
 
-# In one chat, the next message waits until the one before it is answered.
+# In one chat, the next message waits until the one before it is answered, or waits for the founder itself.
 NEW_RUNS = """
 SELECT r.tenant_id, r.id, r.kind FROM runs r
  WHERE r.status = 'queued' AND r.dispatched_at IS NULL AND r.stop_requested_at IS NULL
    AND (r.kind = 'background' OR NOT EXISTS (
      SELECT 1 FROM runs earlier WHERE earlier.tenant_id = r.tenant_id AND earlier.session_id = r.session_id
-        AND earlier.kind = 'chat' AND (earlier.created_at, earlier.id) < (r.created_at, r.id)))
+        AND earlier.kind = 'chat' AND earlier.status <> 'waiting'
+        AND (earlier.created_at, earlier.id) < (r.created_at, r.id)))
  ORDER BY r.created_at LIMIT %s"""
 STOPS = "SELECT tenant_id, id FROM runs WHERE stop_requested_at IS NOT NULL ORDER BY stop_requested_at LIMIT %s"
+DECISIONS = """
+SELECT tenant_id, id, run_id FROM approvals WHERE decided_by IS NOT NULL AND told_at IS NULL ORDER BY decided_at LIMIT %s"""
 
 log = logging.getLogger("dispatcher")
 Row = dict[str, Any]
@@ -53,6 +56,7 @@ class Dispatcher:
                         while await self.start_new() == BATCH:
                             pass
                         await self.pass_on_stops()
+                        await self.pass_on_decisions()
                         async for _ in listener.notifies(timeout=LOOK_AGAIN, stop_after=1):
                             pass
             except (psycopg.Error, RPCError, OSError) as error:
@@ -102,3 +106,17 @@ class Dispatcher:
             # never started, or Temporal no longer knows it: nobody else will end this run
             async with as_tenant(self.pool, row["tenant_id"]) as db:
                 await end_run(db, End(RunRef(str(row["tenant_id"]), str(row["id"])), "stopped"))
+
+    async def pass_on_decisions(self) -> None:
+        async with as_dispatcher(self.pool) as db:
+            rows = await (await db.execute(DECISIONS, (BATCH,))).fetchall()
+        await asyncio.gather(*(self.wake(row) for row in rows))
+
+    async def wake(self, row: Row) -> None:
+        try:
+            await self.client.get_workflow_handle(workflow_id(row["run_id"])).signal(RunWorkflow.decided)
+        except RPCError as error:
+            if error.status != RPCStatusCode.NOT_FOUND:  # not found: the run has ended, nobody waits for this any more
+                raise
+        async with as_tenant(self.pool, row["tenant_id"]) as db:
+            await db.execute("UPDATE approvals SET told_at = clock_timestamp() WHERE id = %s", (row["id"],))

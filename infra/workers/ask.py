@@ -62,6 +62,7 @@ async def ask(text: str) -> None:
                 (user, text, key, run),
             )
         shown: set[tuple[int, int]] = set()
+        told = False
         for _ in range(SECONDS * 2):
             await asyncio.sleep(0.5)
             async with as_tenant(pool, tenant) as db:
@@ -72,11 +73,14 @@ async def ask(text: str) -> None:
                         (run,),
                     )
                 ).fetchall()
-                now = await (await db.execute("SELECT result, ended_at FROM runs WHERE id = %s", (run,))).fetchone()
+                now = await (await db.execute("SELECT result, status, ended_at FROM runs WHERE id = %s", (run,))).fetchone()
             for step in steps:
                 if (step["turn"], step["place"]) not in shown:
                     shown.add((step["turn"], step["place"]))
                     print("  " * (step["place"] > 0), "-", step["title"], "" if step["status"] == "done" else f"({step['status']})")
+            if now and now["status"] == "waiting" and not told:
+                told = True
+                print("  - It waits for you: press Accept or Reject in the app")
             if now and now["ended_at"]:
                 return print(f"\n{now['result']}")
     print("No answer yet. Is `uv run worker.py` running?")

@@ -15,6 +15,9 @@ pub enum Error {
     Refused(String),
     #[error("{0}")]
     OverBudget(String),
+    /// The founder has to accept it first. It waits for at most this long.
+    #[error("this waits for the founder to accept it")]
+    NeedsApproval { seconds: f64 },
     #[error("this call is still running")]
     InProgress,
     #[error("{0}")]
@@ -47,6 +50,7 @@ impl Error {
             Error::Unauthorized => (StatusCode::UNAUTHORIZED, "unauthorized"),
             Error::Refused(_) => (StatusCode::FORBIDDEN, "refused"),
             Error::OverBudget(_) => (StatusCode::TOO_MANY_REQUESTS, "over_budget"),
+            Error::NeedsApproval { .. } => (StatusCode::CONFLICT, "needs_approval"),
             Error::InProgress => (StatusCode::CONFLICT, "in_progress"),
             Error::Provider(_) | Error::Unsure(_) => (StatusCode::BAD_GATEWAY, "provider_error"),
             Error::Paid { why, .. } => why.status_and_name(),
@@ -64,6 +68,10 @@ impl IntoResponse for Error {
         } else {
             self.to_string()
         };
-        (status, Json(json!({ "error": name, "message": message }))).into_response()
+        let mut body = json!({ "error": name, "message": message });
+        if let Error::NeedsApproval { seconds } = self {
+            body["wait_seconds"] = json!(seconds);
+        }
+        (status, Json(body)).into_response()
     }
 }

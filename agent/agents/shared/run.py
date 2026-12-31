@@ -84,6 +84,15 @@ class ToolFailed(Exception):
     """The tool answered that it did not work. The agent sees the reason and decides what to do."""
 
 
+class Waits(Exception):
+    """The founder has to accept this action first. The worker calls `use` again after the answer, with the same `at`."""
+
+    def __init__(self, seconds: float, about: str = "") -> None:
+        super().__init__("waits for the founder")
+        self.seconds = seconds  # after this long it is cancelled
+        self.about = about  # what is behind the ids in it, for the founder to read
+
+
 class MayNotGoOn(Exception):
     """server/policy said no before a model call: paused, laid off, or no money left. The run ends with this reason."""
 
@@ -95,4 +104,4 @@ class Agent(Protocol):
 
     async def use(self, run: Run, tool: str, input: dict[str, Any], at: Place) -> ToolResult:
         """Can be called twice for the same step, then with the same `at`. Raise ToolFailed for what the agent should
-        hear. After any other error the worker tries the step again, for example when policy is down."""
+        hear, and Waits when the founder has to accept it first. After any other error the worker tries the step again, for example when policy is down."""

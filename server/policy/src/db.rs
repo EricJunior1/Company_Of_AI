@@ -7,11 +7,12 @@ use sqlx::types::Json;
 use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
+use crate::approval;
 use crate::caller::{self, Caller};
 use crate::error::Error;
 use crate::ledger;
 use crate::routes::{Answer, Call};
-use crate::rules::{self, Settings};
+use crate::rules::{self, Allowed, Settings};
 use crate::tools::{Kind, Tool};
 use crate::web::{Job, Page};
 
@@ -63,7 +64,8 @@ pub async fn start(pool: &PgPool, call: &Call, tool: Option<&Tool>) -> Result<St
         Ok(Start::Run(..)) => audit(&mut tx, call, tool, Some(&caller), None).await?,
         // a refusal is written down too
         Err(Error::Refused(why) | Error::OverBudget(why) | Error::BadRequest(why)) => audit(&mut tx, call, tool, Some(&caller), Some(why)).await?,
-        Err(_) => return decision, // nothing to keep
+        Err(Error::NeedsApproval { .. }) => {} // its row in `approvals` says it
+        Err(_) => return decision,             // nothing to keep
     }
     tx.commit().await?;
     decision
@@ -76,10 +78,13 @@ async fn decide(tx: &mut Tx, call: &Call, tool: Option<&Tool>, caller: &Caller) 
     }
     let settings = settings(tx).await?;
     let kind = rules::real_kind(tool, &call.args);
-    rules::allowed(tool, kind, &caller.agent, &settings).map_err(Error::Refused)?;
+    let answer = rules::allowed(tool, kind, &caller.agent, &settings).map_err(Error::Refused)?;
     let writes = kind != Kind::Read;
     if writes && let Some(saved) = ledger::earlier(tx, call, caller, kind).await? {
         return Ok(Start::Saved(saved));
+    }
+    if answer == Allowed::AfterYes {
+        approval::check(tx, call, caller, kind, settings.approval_days).await?;
     }
 
     let job = match tool.app {

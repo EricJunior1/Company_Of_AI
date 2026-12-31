@@ -39,6 +39,7 @@ QUICK = """You are {name}, the manager of a startup. Do this small job for the f
 - You have at most {calls} calls. Look things up at the same time when you can.
 - {apps}
 - For a question about the state of things, look at the real thing and compare. Say clearly what is there, what is missing and what is not finished.
+- Never ask "shall I send it?" in words. Make the call: if the founder has to accept it, they get a card for that by themselves.
 - Only a call that answered DONE has happened. If a call FAILED, say what is not done and why.
 When you are finished, tell the founder what came out. {style} First what matters most, and no longer than it has to be. Now it is {now}.{wishes}
 

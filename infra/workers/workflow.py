@@ -33,6 +33,14 @@ WORK: dict[str, Any] = {
 
 @workflow.defn(name="run")
 class RunWorkflow:
+    def __init__(self) -> None:
+        self.decisions = 0
+
+    @workflow.signal
+    def decided(self) -> None:
+        """The founder accepted or rejected something. What it was is in the database (`approvals`)."""
+        self.decisions += 1
+
     @workflow.run
     async def run(self, ref: RunRef, turn: int = 1) -> None:
         try:
@@ -60,13 +68,21 @@ class RunWorkflow:
             tools = await workflow.execute_activity_method(Steps.decide, StepRef(ref, turn, 0), **WORK)
             if tools == 0:
                 return End(ref, "done")
-            await asyncio.gather(
-                *(
-                    workflow.execute_activity_method(Steps.use_tool, StepRef(ref, turn, place), **WORK)
-                    for place in range(1, tools + 1)
-                )
-            )
+            await asyncio.gather(*(self.use_tool(StepRef(ref, turn, place)) for place in range(1, tools + 1)))
             turn += 1
             if workflow.info().is_continue_as_new_suggested():  # a long history gets slow: go on with an empty one
                 workflow.continue_as_new(args=[ref, turn])
         return End(ref, "failed", f"Stopped after {MAX_TURNS} rounds without an answer.")
+
+    async def use_tool(self, step: StepRef) -> None:
+        """Waiting for the founder costs nothing: no worker is busy, and it survives a restart. Afterwards the step is
+        done again. If they did not answer in time, policy then cancels it."""
+        while True:
+            seen = self.decisions
+            seconds = await workflow.execute_activity_method(Steps.use_tool, step, **WORK)
+            if not seconds:
+                return
+            try:
+                await workflow.wait_condition(lambda: self.decisions > seen, timeout=timedelta(seconds=seconds))
+            except asyncio.TimeoutError:
+                pass

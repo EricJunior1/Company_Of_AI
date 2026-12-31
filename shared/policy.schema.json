@@ -109,8 +109,9 @@
       "type": "object",
       "required": ["error", "message"],
       "properties": {
-        "error": { "enum": ["bad_request", "unauthorized", "refused", "over_budget", "in_progress", "provider_error", "internal"] },
-        "message": { "type": "string", "description": "Safe to show to the model" }
+        "error": { "enum": ["bad_request", "unauthorized", "refused", "over_budget", "in_progress", "needs_approval", "provider_error", "internal"] },
+        "message": { "type": "string", "description": "Safe to show to the model" },
+        "wait_seconds": { "type": "number", "description": "With needs_approval: the founder has this long to answer. Then send the same call again, with the same call_id: it runs, or it is refused with the reason" }
       }
     }
   }

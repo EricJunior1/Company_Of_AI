@@ -121,7 +121,7 @@ fn proof(data: &Value) -> Map<String, Value> {
 }
 
 /// The same arguments always give the same text, because serde_json sorts the names.
-async fn hash(tx: &mut Tx, call: &Call) -> Result<String, Error> {
+pub async fn hash(tx: &mut Tx, call: &Call) -> Result<String, Error> {
     let hash = sqlx::query_scalar!("SELECT encode(sha256(convert_to($1, 'UTF8')), 'hex') AS \"hash!\"", call.args.to_string());
     Ok(hash.fetch_one(&mut **tx).await?)
 }

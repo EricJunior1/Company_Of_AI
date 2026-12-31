@@ -12,6 +12,7 @@ import re
 from langchain_core.messages import AIMessage, AnyMessage, HumanMessage, SystemMessage, ToolMessage
 from langchain_core.tools import BaseTool
 
+from . import approval
 from .run import PastStep, Place, Run, ToolCall, ToolFailed, ToolResult
 from .tools import LIST, Caller, Policy, tools_for
 
@@ -70,15 +71,20 @@ def calls_in(reply: AIMessage) -> list[ToolCall]:
 
 
 async def use(policy: Policy, run: Run, name: str, args: dict[str, object], at: Place) -> ToolResult:
-    tool = tools_of(policy, run, Caller(run.tenant_id, run.id, at.turn, at.place)).get(name)
+    tools = tools_of(policy, run, Caller(run.tenant_id, run.id, at.turn, at.place))
+    tool = tools.get(name)
     if not tool:
         raise ToolFailed("FAILED: you don't have this tool")
-    try:
+
+    async def call() -> str:
         # the id is the same when the step is done again, so policy sees that it is the same call
         message = await tool.ainvoke({"type": "tool_call", "id": str(at.call_id), "name": name, "args": args})
+        return str(message.content)
+
+    try:
+        text = await approval.run(call, lambda: approval.look(tools, args, str(at.call_id)))
     except ValueError as error:  # arguments that don't fit: the model may try again
         raise ToolFailed(f"FAILED: {str(error)[:400]}") from error
-    text = str(message.content)
     if text.startswith("FAILED"):
         raise ToolFailed(text)
     return ToolResult(text, links_in(text) if name in WEB else [])

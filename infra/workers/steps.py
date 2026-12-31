@@ -11,7 +11,7 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from uuid import UUID, uuid5
 
-from agent_runtime.shared.run import Agent, Decision, MayNotGoOn, Place, ToolFailed, ToolResult
+from agent_runtime.shared.run import Agent, Decision, MayNotGoOn, Place, ToolFailed, ToolResult, Waits
 from psycopg.types.json import Jsonb
 from temporalio import activity
 from temporalio.exceptions import ApplicationError
@@ -111,27 +111,44 @@ class Steps:
             return len(decision.tools)
 
     @activity.defn
-    async def use_tool(self, step: StepRef) -> None:
+    async def use_tool(self, step: StepRef) -> float | None:
+        """A number: the founder has to accept this first, and has that many seconds. Then it is called again."""
         key = (step.ref.run, step.turn, step.place)
         async with heartbeat():
             async with as_tenant(self.pool, step.ref.tenant) as db:
                 row = await (
                     await db.execute(
-                        """UPDATE run_steps SET status = 'running', tries = tries + 1,
-                                  started_at = coalesce(started_at, clock_timestamp())
+                        """UPDATE run_steps SET status = 'running', tries = tries + (status <> 'waiting')::int,
+                                  started_at = CASE status WHEN 'waiting' THEN clock_timestamp()
+                                                           ELSE coalesce(started_at, clock_timestamp()) END
                             WHERE run_id = %s AND turn = %s AND place = %s AND ended_at IS NULL
                         RETURNING tool, input""",
                         key,
                     )
                 ).fetchone()
                 if not row:  # already done, and saved
-                    return
+                    return None
+                await show_waiting(db, step.ref)
                 run = await load_run(db, step.ref.run)
             status = "done"
             try:
                 call_id = uuid5(UUID(step.ref.run), f"{step.turn}:{step.place}")
                 at = Place(call_id, step.turn, step.place)
                 result = await self.agent.use(run, row["tool"], row["input"], at)
+            except Waits as wait:
+                async with as_tenant(self.pool, step.ref.tenant) as db:
+                    await db.execute(
+                        """UPDATE approvals SET about = %s
+                            WHERE run_id = %s AND turn = %s AND place = %s AND status = 'waiting'""",
+                        (wait.about.replace("\0", ""), *key),
+                    )
+                    await db.execute(
+                        """UPDATE run_steps SET status = 'waiting'
+                            WHERE run_id = %s AND turn = %s AND place = %s AND ended_at IS NULL""",
+                        key,
+                    )
+                    await show_waiting(db, step.ref)
+                return max(wait.seconds, 0) + 1  # just after it expired
             except ToolFailed as error:
                 status, result = "failed", ToolResult(str(error))
             except Exception:
@@ -145,11 +162,23 @@ class Steps:
                         WHERE run_id = %s AND turn = %s AND place = %s AND ended_at IS NULL""",
                     (status, result.output, Jsonb(result.links), *key),
                 )
+            return None
 
     @activity.defn
     async def finish(self, end: End) -> None:
         async with as_tenant(self.pool, end.ref.tenant) as db:
             await end_run(db, end)
+
+
+async def show_waiting(db: Connection, ref: RunRef) -> None:
+    """A run waits as long as one of its steps waits for the founder."""
+    await db.execute(
+        """UPDATE runs SET status = now.status
+             FROM (SELECT CASE WHEN EXISTS (SELECT FROM run_steps WHERE run_id = %s AND status = 'waiting')
+                               THEN 'waiting' ELSE 'running' END AS status) AS now
+            WHERE id = %s AND ended_at IS NULL AND runs.status <> now.status""",
+        (ref.run, ref.run),
+    )
 
 
 async def count_tools(db: Connection, step: StepRef) -> int:

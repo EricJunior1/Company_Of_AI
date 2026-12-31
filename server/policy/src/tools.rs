@@ -17,6 +17,22 @@ pub enum Kind {
     Delete,
 }
 
+impl Kind {
+    /// As in tools.json and the database.
+    pub fn name(self) -> &'static str {
+        match self {
+            Kind::Read => "read",
+            Kind::Draft => "draft",
+            Kind::Edit => "edit",
+            Kind::Send => "send",
+            Kind::Post => "post",
+            Kind::Signup => "signup",
+            Kind::Spend => "spend",
+            Kind::Delete => "delete",
+        }
+    }
+}
+
 /// `"all"` or a list of roles.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(untagged)]
