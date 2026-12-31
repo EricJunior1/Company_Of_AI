@@ -6,6 +6,8 @@ First time here? Pick one of the [good first issues](README.md#good-first-issues
 
 ## Run it for development
 
+[SETUP.md](SETUP.md) shows every service that Docker starts and what it does.
+
 You need Docker, Node 24 with pnpm 10 (`corepack enable`), and [uv](https://docs.astral.sh/uv/) with Python 3.12+. Run these from the repo root.
 
 1. Copy `.env.example` to `.env` and set `BETTER_AUTH_SECRET` (`openssl rand -base64 32`).

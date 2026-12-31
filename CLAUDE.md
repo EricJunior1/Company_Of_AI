@@ -28,7 +28,7 @@ A web app where a founder runs a company of AI agents in a live 3D office. Each 
 | `server/` | Rust | One Cargo workspace: `gateway`, `policy`, `sandbox` (thin tenant-aware controller over E2B: lease, pause, resume, kill, reap) |
 | `agent/agents/` | Python | One folder per agent (`manager/`; later `gtm/`, `sre/` and so on) and `shared/` for everything they have in common: brain, tools, loop. An agent's folder never imports from another agent's. `test/` = experiments, not in git. Start with its `README.md` |
 | `agent/memory/` | Python | Shared memory code every agent imports: store, search, formation, dreaming, validator, skills (design: `docs/MEMORY.md`) |
-| `agent/voice/` | Python | VAD-side server pieces, STT, name invocation, TTS (Sarvam bulbul:v4-flash) |
+| `agent/voice/` | Python | The voice server: a call with an agent (LiveKit, Silero VAD, Sarvam STT, fast talking model and TTS). Real work becomes a normal run. The browser listens for the names (`client/src/modules/voice/`). Start with its `README.md` |
 | `shared/` | JSON Schema | Event and message contracts, generated into each language |
 | `db/` | SQL | Numbered migrations + RLS |
 | `infra/` | Terraform, Docker, Blender Python | Local compose, AWS, k6 load tests; `infra/blender/` builds and bakes the 3D office into `client/public/models/office.glb` |
@@ -37,6 +37,8 @@ A web app where a founder runs a company of AI agents in a live 3D office. Each 
 | `docs/` | Markdown | SPECS.md, ADRs, benchmark results |
 | `.github/` | YAML | CI for pull requests. `compose.yaml` at the root runs the whole app with `docker compose up` |
 | `Controle_plane.md`, `Execution_plane.md`, `Learnings_plane.md` | Markdown | Public answers about our harness, one file per plane. A new or changed policy also goes into `Controle_plane.md`: files, what it does, the reason, before and after for the agent |
+| `SETUP.md` | Markdown | Public guide: what `docker compose up` starts, the keys, everyday commands. Update it when a service, port or key changes |
+| `Voice_pipeline.md` | Markdown | Public page about the voice calls: how one sentence travels, why it is fast, what is missing. Update it when the pipeline changes |
 | `LEARNING.md` | Markdown | Learning log: what failed, what we measured, why we chose it |
 
 Do not add new top-level folders or deep nesting without updating this table and SPECS.md. Prefer one more file over one more folder.
@@ -87,7 +89,7 @@ Benchmark and test results go at the bottom of the test file that produced them 
 
 ## Commands
 Fill this in as each part is scaffolded.
-- Everything but the web app (database, migrations, Temporal, policy server, worker with the agents): `docker compose up -d --build worker`, then `cd client; pnpm dev`. Look: `docker compose logs -f worker`.
+- Everything but the web app (database, migrations, Temporal, policy server, worker with the agents, voice server): `docker compose up -d --build worker voice`, then `cd client; pnpm dev`. Look: `docker compose logs -f worker`.
 - Whole app (all that and the web app): `docker compose up`. CI (`.github/workflows/ci.yml`) runs it plus lint, build and tests.
 - Local database (Postgres 18 + pgvector, port 5434): `docker compose -f infra/docker-compose.yml up -d --wait`, stop with `... stop` (data stays).
 - Login: one owner per installation, no sign-up (`client/src/modules/auth/owner.ts`). On localhost the password is optional; on any other address it needs https and the one-time link from the logs. On a server: `compose.server.yaml`, see README.
@@ -101,6 +103,7 @@ Fill this in as each part is scaffolded.
 - Policy server (holds the search and app keys, every tool call goes through it): how to run and test is in `server/README.md`.
 - Agent runs (Temporal and the worker): `docker compose -f infra/docker-compose.yml up -d --wait` also starts Temporal (its page: http://localhost:8233). How it works: `infra/workers/README.md`. Three real agents against the policies (under a cent, ask first): `policy_agents.py`, how to run it is at its top. The side panel is `client/src/modules/activity/`, its contract `shared/activity.schema.json`.
 - **No tests in git** (decided 2026-12-31): `test/`, `tests/`, `test_*.py`, `*.test.ts` and `server/policy/examples/` are in `.gitignore` and stay on ROX's computer. Don't add test or practice files unless ROX asks. Public docs never point to them. Only the small tests inside the Rust files run in CI. The policy server for the harness: `docker run --rm -v "${PWD}:/repo" -v ai-company-cargo:/usr/local/cargo/registry -v aikya-policy-target:/target -w /repo/server -e CARGO_TARGET_DIR=/target -e SQLX_OFFLINE=true rust:1-bookworm cargo build -p policy --example fake_internet`.
+- Voice calls: `agent/voice/README.md`, contract `shared/call.schema.json`. `agent/voice/tests/call_live.py` makes one real call with a recorded voice, `chrome_live.py` the same from a real Chrome (about 2 rupees each, ask first).
 - Live words: how a token gets from the model to the screen is in `infra/workers/README.md` ("Every word at once").
 - Agent tools: who has which is in `shared/tools.json`, how they work in `agent/agents/shared/tools/README.md`. `agent/agents/test/search_live.py` costs money, ask first.
 - The Manager: `agent/agents/README.md`. Ask it something from the terminal: `cd infra/workers; uv run ask.py "..."` (real model). Whiteboard: `client/src/modules/board/`, the walk is `client/src/modules/office/boardWalk.ts`.

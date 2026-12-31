@@ -11,7 +11,7 @@ Each one has a name, a voice, a job and a desk in your own 3D office.
 [![Licence: Apache 2.0](https://img.shields.io/badge/licence-Apache_2.0-blue.svg)](LICENSE)
 [![Pull requests welcome](https://img.shields.io/badge/pull_requests-welcome-brightgreen.svg)](CONTRIBUTING.md)
 
-[Quick start](#quick-start) · [Good first issues](#good-first-issues) · [Where the project is](#where-the-project-is) · [How it fits together](#how-it-fits-together) · [Contributing](CONTRIBUTING.md)
+[Quick start](#quick-start) · [Setup guide](SETUP.md) · [Good first issues](#good-first-issues) · [Where the project is](#where-the-project-is) · [How it fits together](#how-it-fits-together) · [Contributing](CONTRIBUTING.md)
 
 </div>
 
@@ -41,6 +41,8 @@ docker compose up
 ```
 
 Open <http://localhost:3000/auth> and enter your name. You are the owner of this office; a password is optional on your own computer. The first run downloads and builds, so it takes a few minutes. Stop it with `Ctrl+C`; your data is kept.
+
+That one command starts six services: the web app, the worker that runs the agents, the policy server, the voice server, Temporal and Postgres. **[SETUP.md](SETUP.md) explains each one**, which key switches on what, and what to do when something is wrong.
 
 <details>
 <summary>Optional keys, another port, and safety</summary>
@@ -157,12 +159,12 @@ Three ideas shape the design:
 | [`server/`](server/) | Rust gateway, policy server and sandbox controller |
 | [`agent/agents/`](agent/agents/) | The agents and the tools they can use |
 | [`agent/memory/`](agent/memory/) | Memory shared by all agents |
-| [`agent/voice/`](agent/voice/) | Speech to text, name invocation, text to speech (experiments) |
+| [`agent/voice/`](agent/voice/) | Voice calls with your agents: say "Hey" and a name, and talk |
 | [`shared/`](shared/) | Contracts shared by all languages |
 | [`db/`](db/) | Postgres migrations |
 | [`infra/`](infra/) | Docker, Blender scripts, E2B template, and the [Temporal worker](infra/workers/) that runs the agents |
 
-Want the details? Start with [how a request gets in](server/README.md), [how a run works](infra/workers/README.md), [how agents use memory](agent/memory/README.md) or [the database](db/README.md).
+Want the details? Start with [what Docker starts](SETUP.md), [how a voice call works](Voice_pipeline.md), [how a request gets in](server/README.md), [how a run works](infra/workers/README.md), [how agents use memory](agent/memory/README.md) or [the database](db/README.md).
 
 ## Contributing
 
