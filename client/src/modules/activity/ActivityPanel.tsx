@@ -1,14 +1,15 @@
 "use client";
 
-// The side panel: everything one agent does, live, and a box to write or speak to it.
-// It slides over the page: the office never changes size.
-import { MessageCircle, X } from "lucide-react";
+// The side panel: everything one agent does, live, and a box to write or speak to it. Config opens the agent's
+// settings over it. It slides over the page: the office never changes size.
+import { MessageCircle, SlidersHorizontal, SquarePen, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { AgentSheet } from "@/modules/agent/AgentSheet";
 import { Dropdown } from "@/modules/agent/Dropdown";
 import { MODELS } from "@/modules/agent/options";
 import { useAgentSettings } from "@/modules/agent/useAgentSettings";
-import { SOON } from "@/modules/office/agents";
+import { type AgentId, MANAGER, SOON } from "@/modules/office/agents";
 import { useFullView } from "@/modules/shell/store";
 import { AgentRow } from "./AgentRow";
 import { Composer } from "./Composer";
@@ -68,12 +69,27 @@ function Content() {
     agent,
     session,
   );
-  const { team, settingsOf } = useAgentSettings(); // with the names the user gave them
+  // with the names the user gave them
+  const { team, state, settingsOf, save, layOff } = useAgentSettings();
   const who = team.find((a) => a.id === agent) ?? team[0];
   // Dev, Maya and Simran can't work yet: choosing one shows an empty mailbox and asks the server nothing
   const chosen = soon?.id ?? agent;
 
   const model = settingsOf(agent).model;
+
+  // Whose settings are out. Not before they have arrived, and not for someone who was laid off
+  const [config, setConfig] = useState<AgentId | null>(null);
+  const configOpen =
+    config === agent && !soon && !who.laidOff && state === "loaded";
+  useEffect(() => {
+    if (!configOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      const onTop = document.querySelector("dialog[open]"); // Layoff asks first
+      if (e.key === "Escape" && !e.defaultPrevented && !onTop) setConfig(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [configOpen]);
 
   // Like any chat: the newest is at the bottom, and it stays in view unless you scrolled up to read
   const list = useRef<HTMLDivElement>(null);
@@ -142,27 +158,43 @@ function Content() {
         }}
       />
 
-      {!soon && sessions.length > 0 && (
-        <div className="flex items-center gap-2 border-b border-neutral-300 px-3 py-2">
-          <Dropdown
-            id="activity-chat"
-            aria={{ "aria-label": `Chats with ${who.name}` }}
-            value={session ?? sessions.find((s) => s.open)?.id ?? ""}
-            options={sessions.map(asOption)}
-            onChange={(id) =>
-              look(agent, sessions.find((s) => s.id === id)?.open ? null : id)
-            }
-            onDelete={deleteChat}
-          />
-          {!who.laidOff && (
+      {!soon && (sessions.length > 0 || !who.laidOff) && (
+        <div className="flex items-center justify-end gap-2 border-b border-neutral-300 px-3 py-2">
+          {sessions.length > 0 && (
+            <Dropdown
+              id="activity-chat"
+              corners="rounded-lg"
+              aria={{ "aria-label": `Chats with ${who.name}` }}
+              value={session ?? sessions.find((s) => s.open)?.id ?? ""}
+              options={sessions.map(asOption)}
+              onChange={(id) =>
+                look(agent, sessions.find((s) => s.id === id)?.open ? null : id)
+              }
+              onDelete={deleteChat}
+            />
+          )}
+          {sessions.length > 0 && !who.laidOff && (
             <button
               type="button"
               aria-label="New chat"
               title="New chat"
               onClick={newChat}
-              className="h-9 shrink-0 cursor-pointer rounded-xl border border-neutral-300 bg-white px-3 text-[13px] font-medium text-neutral-900 outline-none transition-colors hover:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-neutral-900"
+              className={`${ROW_BUTTON} border border-neutral-300 bg-white text-neutral-900 hover:bg-neutral-100`}
             >
+              <SquarePen className="size-3.5" aria-hidden="true" />
               New
+            </button>
+          )}
+          {!who.laidOff && (
+            <button
+              type="button"
+              title={`Settings of ${who.name}`}
+              aria-haspopup="dialog"
+              onClick={() => setConfig(agent)}
+              className={`${ROW_BUTTON} bg-neutral-900 text-white hover:bg-neutral-700 focus-visible:ring-offset-2`}
+            >
+              <SlidersHorizontal className="size-3.5" aria-hidden="true" />
+              Config
             </button>
           )}
         </div>
@@ -211,9 +243,23 @@ function Content() {
           onSent={sent}
         />
       )}
+
+      {configOpen && (
+        <AgentSheet
+          key={agent}
+          agent={who}
+          saved={settingsOf(agent)}
+          onSave={(settings) => save(agent, settings)}
+          onLayOff={agent === MANAGER ? undefined : () => layOff(agent)}
+          onClose={() => setConfig(null)}
+        />
+      )}
     </>
   );
 }
+
+const ROW_BUTTON =
+  "flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-3 text-[13px] font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-neutral-900";
 
 const DAY = new Intl.DateTimeFormat("en-IN", {
   day: "numeric",

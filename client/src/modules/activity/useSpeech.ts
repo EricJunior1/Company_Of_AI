@@ -5,8 +5,8 @@ import { toast } from "sonner";
 import { useVoice } from "@/modules/voice/store";
 
 // TypeScript does not know these yet
-type Heard = {
-  results: ArrayLike<ArrayLike<{ transcript: string }>>;
+export type Heard = {
+  results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }>;
   /** the first one that is new or changed */
   resultIndex: number;
 };

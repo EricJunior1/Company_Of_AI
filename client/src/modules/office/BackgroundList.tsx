@@ -1,5 +1,10 @@
 import { Upload, X } from "lucide-react";
-import { BACKGROUNDS, type BackgroundId, backgroundImage } from "./backgrounds";
+import {
+  BACKGROUNDS,
+  type BackgroundId,
+  backgroundImage,
+  DEFAULT_BACKGROUND,
+} from "./backgrounds";
 import { useUpload } from "./upload";
 
 /** Small pictures of every background. Click one to put it behind the office. */
@@ -49,7 +54,7 @@ export function BackgroundList({
                 aria-label="Remove your picture"
                 onClick={() => {
                   useUpload.getState().remove();
-                  if (background === "custom") onBackground("white");
+                  if (background === "custom") onBackground(DEFAULT_BACKGROUND);
                 }}
                 className="absolute top-0 right-0 grid size-5 cursor-pointer place-items-center rounded-full border border-neutral-300 bg-white text-neutral-600 outline-none hover:text-neutral-900 focus-visible:ring-2 focus-visible:ring-neutral-900"
               >

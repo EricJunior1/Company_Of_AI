@@ -1,8 +1,8 @@
 """Paints the calm nature pictures that can be behind the office: client/public/backgrounds/<name>.webp
 
-Run: uv run --no-project --with numpy --with pillow python client/scripts/build-backgrounds.py [lavender|lake|dunes|aurora|sea-glass ...]
+Run: uv run --no-project --with numpy --with pillow python client/scripts/build-backgrounds.py [lavender|lake|dunes|aurora|meadow ...]
 
-Everything is math, no photos, so there is nothing to license. All pictures stay light and low in contrast:
+Everything is math, no photos, so there is nothing to license. All pictures stay light and soft:
 the room in front must stand out. `sky` and `sunrise` are older and not made here.
 """
 import sys
@@ -117,17 +117,41 @@ def aurora():
     return p
 
 
-def sea_glass():
-    """Layers of soft seafoam and blue with a warm patch of light."""
-    p = fade((0, "#D9EEE9"), (0.52, "#EAF5ED"), (1, "#F5F4E3"))
-    p = cover(p, "#FFF9E5", 0.64 * glow(0.69, 0.32, 0.28))
-    for i, (top, bottom) in enumerate([
-        ("#C8E4DA", "#EBF4E7"),
-        ("#BDDCD7", "#DFEEE5"),
-        ("#B3D6D3", "#D8ECE4"),
-    ]):
-        ridge = 0.51 + i * 0.17 + 0.11 * line(65 + i, 2, 0.56 + i * 0.14, 0.38)
-        p = hill(p, ridge, top, bottom, 0.3)
+def meadow():
+    """A bright spring meadow: soft clouds, green hills one behind the other, small round trees on the far ones."""
+    p = fade((0, "#AEDBF7"), (0.3, "#CFEBFA"), (0.52, "#F2F8EC"))
+    p = cover(p, "#FFF6D8", 0.8 * glow(0.82, 0.16, 0.16))
+    p = cover(p, "#FFFCEE", disc(0.82, 0.16, 0.03))
+    for x, y, s in [(0.16, 0.17, 1.0), (0.52, 0.09, 0.7), (0.93, 0.36, 0.8)]:  # clouds: round puffs on a flat bottom
+        puffs = 0
+        for dx, dy, r in [(-0.052, 0.004, 0.026), (-0.02, -0.018, 0.038), (0.022, -0.01, 0.032), (0.055, 0.006, 0.022), (0, 0.008, 0.035)]:
+            puffs = np.maximum(puffs, smooth(1.25, 0.75, np.hypot(X - x - dx * s, (Y - y - dy * s) * H / W) / (r * s)))
+        p = cover(p, "#FFFFFF", 0.92 * puffs * smooth(0.04, -0.002, Y - y - 0.022 * s))
+    hills = [("#BFE0C8", "#DDEFD9", 0.53), ("#A6D59B", "#D0EAB9", 0.63), ("#8CC978", "#BFE29C", 0.76), ("#74B862", "#A9D784", 0.89)]
+    rng = np.random.default_rng(7)
+    for i, (top, bottom, height) in enumerate(hills):
+        ridge = height + (0.055 - i * 0.005) * line(91 + i, 3, 0.8 + i * 0.2, 0.4)
+        p = hill(p, ridge, top, bottom, 0.26)
+        if i < 3:  # little groups of trees standing on the ridge
+            for middle in rng.random(4):
+                for k in range(rng.integers(2, 4)):
+                    r = (0.006 + 0.0028 * i) * rng.uniform(0.7, 1.2)
+                    x = middle + (2.6 * k + rng.uniform(-0.4, 0.4)) * (0.006 + 0.0028 * i)
+                    foot = np.interp(x, X[0], ridge)
+                    crown = smooth(r + 0.001, r - 0.001, np.hypot(X - x, (Y - (foot - 1.5 * r * W / H)) * H / W / 1.25))
+                    trunk = smooth(0.0014, 0.0006, np.abs(X - x)) * ((Y > foot - 1.2 * r * W / H) & (Y < foot + 0.006))
+                    shade = ["#8FC3A0", "#6FAE6C", "#549A52"][i]
+                    p = cover(p, shade, np.maximum(crown, trunk))
+    for color, count, size in [("#FFFFFF", 260, 0.0022), ("#FFE27A", 150, 0.0019), ("#F7A8C4", 90, 0.0019)]:  # flowers in front
+        for x, y in zip(rng.random(count), 0.87 + 0.13 * rng.random(count) ** 0.7, strict=True):
+            near = size * (0.6 + 3 * (y - 0.87))
+            left, right = max(int((x - 0.01) * W), 0), min(int((x + 0.01) * W) + 1, W)
+            up, down = max(int((y - 0.02) * H), 0), min(int((y + 0.02) * H) + 1, H)
+            if right <= left or down <= up:
+                continue
+            here = (slice(up, down), slice(left, right))
+            dot = 1 - smooth(near - 0.0008, near + 0.0008, np.hypot(X[here] - x, (Y[here] - y) * H / W * 1.4))
+            p[here] = p[here] + (rgb(color) - p[here]) * dot[..., None]
     return p
 
 
@@ -138,7 +162,7 @@ def save(name, picture):
     print(f"{name}: {(OUT / f'{name}.webp').stat().st_size // 1024} KB")
 
 
-PICTURES = {"lavender": lavender, "lake": lake, "dunes": dunes, "aurora": aurora, "sea-glass": sea_glass}
+PICTURES = {"lavender": lavender, "lake": lake, "dunes": dunes, "aurora": aurora, "meadow": meadow}
 
 for name in sys.argv[1:] or PICTURES:
     save(name, PICTURES[name]())

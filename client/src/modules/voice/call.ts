@@ -43,8 +43,11 @@ export function micLevel() {
 const change = (part: Partial<Call>) =>
   useVoice.setState(({ call }) => ({ call: call && { ...call, ...part } }));
 
-/** `rest`: what is said right after the name. */
-export async function startCall(agent: AgentId, rest: () => Promise<string>) {
+/** `rest`: what is said right after the name. Without it the agent was clicked. */
+export async function startCall(
+  agent: AgentId,
+  rest: () => Promise<string> = async () => "",
+) {
   hangUp();
   useVoice.setState(({ wave }) => ({
     wave: { id: agent, n: (wave?.n ?? 0) + 1 },

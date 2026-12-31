@@ -2,7 +2,11 @@
 // Saved for the company in the database, so it is the same after a restart and in another browser.
 import { toast } from "sonner";
 import { create } from "zustand";
-import { type BackgroundId, isBackground } from "./backgrounds";
+import {
+  type BackgroundId,
+  DEFAULT_BACKGROUND,
+  isBackground,
+} from "./backgrounds";
 import type { SlotId } from "./decor";
 
 type Look = {
@@ -10,7 +14,7 @@ type Look = {
   background: BackgroundId;
 };
 
-const DEFAULT: Look = { placed: {}, background: "white" };
+const DEFAULT: Look = { placed: {}, background: DEFAULT_BACKGROUND };
 
 // changes are not saved before the saved look has arrived: they would overwrite it
 let loaded = false;
@@ -64,6 +68,9 @@ export async function loadLook() {
     const res = await fetch("/api/office");
     if (!res.ok) throw new Error(await res.text());
     const stored: Look | null = await res.json();
+    // a picture that is not offered any more
+    if (stored && !isBackground(stored.background))
+      stored.background = DEFAULT_BACKGROUND;
     const old = stored ? null : fromBrowser();
     useLook.setState(stored ?? old ?? DEFAULT);
     loaded = true;

@@ -1,7 +1,6 @@
 /** What is behind the rooms. The pictures are in public/backgrounds (most come from scripts/build-backgrounds.py).
- *  "white" has no picture. "custom" is the user's own picture, see upload.ts. */
+ *  "custom" is the user's own picture, see upload.ts. */
 export const BACKGROUNDS = [
-  { id: "white", name: "White" },
   { id: "sky", name: "Sky" },
   { id: "sunrise", name: "Sunrise" },
   { id: "lavender", name: "Lavender" },
@@ -9,17 +8,18 @@ export const BACKGROUNDS = [
   { id: "dunes", name: "Dunes" },
   { id: "aurora", name: "Aurora" },
   { id: "hills", name: "Hills" },
-  { id: "sea-glass", name: "Sea Glass" },
+  { id: "meadow", name: "Meadow" },
 ] as const;
 
 export type BackgroundId = (typeof BACKGROUNDS)[number]["id"] | "custom";
 
+export const DEFAULT_BACKGROUND = "sky";
+
 export const isBackground = (id: unknown): id is BackgroundId =>
   id === "custom" || BACKGROUNDS.some((b) => b.id === id);
 
-/** `uploaded` is the address of the user's own picture, if this browser has one. */
+/** `uploaded` is the address of the user's own picture, if this browser has one. Without it: the default. */
 export function backgroundImage(id: BackgroundId, uploaded?: string | null) {
-  if (id === "white") return undefined;
-  if (id === "custom") return uploaded ? `url("${uploaded}")` : undefined;
-  return `url(/backgrounds/${id}.webp)`;
+  if (id === "custom" && uploaded) return `url("${uploaded}")`;
+  return `url(/backgrounds/${id === "custom" ? DEFAULT_BACKGROUND : id}.webp)`;
 }

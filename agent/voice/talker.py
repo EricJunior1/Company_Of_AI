@@ -23,6 +23,7 @@ import httpx
 from openai import AsyncOpenAI
 
 from agent import Agent
+from traces import Step
 
 log = logging.getLogger("talker")
 MODEL = "sarvam-105b-conversations"
@@ -104,8 +105,8 @@ class Talker:
     async def close(self) -> None:
         await self.ai.close()
 
-    async def reply(self, messages: list[Message], now: Moment) -> AsyncIterator[str | dict[str, str]]:
-        """The words as they are written, then {tool, say} for every tool it wants to use."""
+    async def reply(self, messages: list[Message], now: Moment, step: Step) -> AsyncIterator[str | dict[str, str]]:
+        """The words as they are written, then {tool, say} for every tool it wants to use. `step` gets the tokens it took."""
         *earlier, last = messages
         question = f"{last['content']}\n[Reply in {now.language}, unless they just asked for another language]"
         wish: dict[str, Any] = {
@@ -119,12 +120,14 @@ class Talker:
         if now.may_act and now.must_act:
             # In one piece: Sarvam's stream breaks the first part of a required call. Text beside it is often the call itself, written out
             whole = await self.ai.chat.completions.create(**wish, tool_choice="required")
+            step.count(whole.usage)
             for call in whole.choices[0].message.tool_calls or []:
                 yield {"tool": call.function.name, "say": spoken_in(call.function.arguments)}
             return
         names: dict[int, str] = {}
         arguments: dict[int, str] = {}
         async for part in await self.ai.chat.completions.create(**wish, stream=True):
+            step.count(part.usage)  # comes in a last part of its own
             if not part.choices:
                 continue
             delta = part.choices[0].delta
@@ -190,15 +193,20 @@ class Intent:
         with contextlib.suppress(httpx.HTTPError, KeyError, ValueError):
             await self.chance([{"role": "user", "content": "Hello"}], "")
 
-    async def is_work(self, messages: list[Message], board: str) -> bool:
+    async def is_work(self, messages: list[Message], board: str, step: Step) -> bool:
         try:
             async with asyncio.timeout(self.LONGEST_WAIT_S):
-                return await self.chance(messages, board) >= self.SURE
+                chance, step.tokens_in = await self.chance(messages, board)
         except (TimeoutError, httpx.HTTPError, KeyError, ValueError) as error:
             log.warning("no intent check: %s", type(error).__name__)
+            step.end("Work check gave no answer, so the voice model decided alone", "failed")
             return False
+        sure = chance >= self.SURE
+        step.end(f"Needs a tool? {chance:.0%} sure, so {'it had to use one' if sure else 'it could just answer'}")
+        return sure
 
-    async def chance(self, messages: list[Message], board: str) -> float:
+    async def chance(self, messages: list[Message], board: str) -> tuple[float, int]:
+        """How sure it is, and the tokens it read."""
         *before, last = messages[-self.LAST_WORDS :]
         state = {
             "work": board[:3000],
@@ -206,7 +214,8 @@ class Intent:
             "last_message_of_the_user": last["content"],
         }
         answer = await self.http.post(self.URL, json={"model": "sarvam-prism", "state": state, "questions": {"work": self.QUESTION}})
-        return float(answer.raise_for_status().json()["answers"]["work"]["noul"])
+        body = answer.raise_for_status().json()
+        return float(body["answers"]["work"]["noul"]), int(body.get("usage", {}).get("input_tokens") or 0)
 
     async def close(self) -> None:
         await self.http.aclose()

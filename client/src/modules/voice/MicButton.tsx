@@ -17,7 +17,7 @@ export function MicButton() {
       ? "Mute"
       : "Turn your mic on"
     : open
-      ? `Listening. Say “Hey ${boss.name}”. Click to stop`
+      ? `Listening. Say “Hey ${boss.name}” or click an agent. Click here to stop`
       : "Not listening. Click to call agents by name";
 
   return (

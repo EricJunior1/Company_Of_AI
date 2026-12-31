@@ -14,7 +14,7 @@ You hear one person. The talker answers at once, says what the agent is doing ri
 ## The way of one sentence
 
 ```
-  "Hey ROX"
+  "Hey ROX", or a click on the agent while the mic is on
       │   your browser hears the name. No server of ours, no cost
       ▼
   the web app ── checks your login, reads the agent's saved name and voice
@@ -74,7 +74,8 @@ You hear one person. The talker answers at once, says what the agent is doing ri
 - **It can't reach your apps.** It has three tools: start the work, stop the work, and look at the whiteboard. For the last one the Manager walks to the board, reads it, comes back and tells you.
 - **It can't be called by another website.** The voice server listens only on your own computer and refuses requests from web pages. Each call has a fresh key for one room.
 
-Everything said is saved in the agent's chat, next to your written messages.
+Everything said is saved in the agent's chat, next to your written messages. An answer
+of the talking model is saved with its trace: the check for work, what it decided, the whiteboard it read, the time and the tokens.
 
 ## What we measured
 

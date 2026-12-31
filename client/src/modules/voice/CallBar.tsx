@@ -1,6 +1,7 @@
 "use client";
 
-// Waits for "Hey <name>" on every page, and shows the call: who you talk to, the last words, mute and end.
+// Waits for "Hey <name>" on every page, and shows the call: who you talk to, the last words and end.
+// Your mic is in the bar below the office (MicButton).
 // The whole conversation is in the side panel; open it when you want to read it.
 import { PhoneOff } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -9,9 +10,8 @@ import styles from "@/modules/activity/activity.module.css";
 import { useActivityPanel } from "@/modules/activity/store";
 import { speechMaker } from "@/modules/activity/useSpeech";
 import { useAgentSettings } from "@/modules/agent/useAgentSettings";
-import { hangUp, mute, startCall } from "./call";
+import { hangUp, startCall } from "./call";
 import { listenForNames } from "./listen";
-import { MicIcon } from "./MicIcon";
 import { isFirstTime, useVoice, wasOn } from "./store";
 
 const button =
@@ -115,16 +115,6 @@ export function CallBar() {
                 (shown.status === "connecting" ? "On the way" : "Listening")}
             </p>
           </div>
-          <button
-            type="button"
-            aria-pressed={shown.muted}
-            aria-label={shown.muted ? "Turn your mic on" : "Mute"}
-            title={shown.muted ? "Turn your mic on" : "Mute"}
-            onClick={() => mute(!shown.muted)}
-            className={`${button} text-neutral-900 hover:bg-neutral-100`}
-          >
-            <MicIcon off={shown.muted} live={calling} className="size-6" />
-          </button>
           <button
             type="button"
             aria-label="End the call"

@@ -15,6 +15,7 @@ import { BoardDialog } from "@/modules/board/BoardDialog";
 import { useBoardLive } from "@/modules/board/store";
 import { useFullView } from "@/modules/shell/store";
 import { useOfficeDialog } from "@/modules/vault/store";
+import { startCall } from "@/modules/voice/call";
 import { useVoice } from "@/modules/voice/store";
 import { Agent } from "./Agent";
 import { type AgentId, type AgentLook, MANAGER } from "./agents";
@@ -176,12 +177,21 @@ export default function OfficeCanvas({
     setDecor(null);
     if (state === "loaded") setOpened(id);
   };
-  /** An agent was clicked: it answers with its gesture and its sheet opens, unless we are dragging the room. */
+  /** An agent was clicked. The mic is open: you want to talk, so it is called, and waves like when its name is said.
+   *  Otherwise, or in the middle of a call: it answers with its gesture and its sheet opens. */
   const greet = (id: AgentId) => {
-    if (!hand) openSheet(id);
-    return !hand;
+    if (hand) return false;
+    const { can, on, call } = useVoice.getState();
+    if (can && on && !call) {
+      setSelected(null);
+      setOpened(null);
+      startCall(id);
+      return false;
+    }
+    openSheet(id);
+    return true;
   };
-  /** A face in the bar was clicked: the same, for the agent in the office. */
+  /** A face in the bar was clicked: its gesture and its sheet, also with an open mic. */
   const callAgent = ({ id }: AgentLook) => {
     go("office");
     openSheet(id);

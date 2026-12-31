@@ -21,7 +21,7 @@ export function Dropdown({
   /** its name, when there is no <label> for it */
   aria?: React.AriaAttributes;
   /** how round the button and its list are, to match what is around it */
-  corners?: "rounded-xl" | "rounded-md";
+  corners?: "rounded-xl" | "rounded-lg" | "rounded-md";
 }) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0); // what Enter would pick

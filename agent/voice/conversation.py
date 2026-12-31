@@ -9,7 +9,8 @@ Work           It starts only when the person has really finished speaking. Whil
                5 s what is happening. A result, a failure or something to accept is told as soon as it is quiet.
 The whiteboard It says "let me look", the agent in the office walks there, and it tells what it saw when the page says it is back.
                The answer is prepared on the way.
-Saved          Work is a run like that of a written message. Everything else that was said is saved as it was heard (chat.py).
+Saved          Work is a run like that of a written message. Everything else that was said is saved as it was heard (chat.py),
+               with what was decided and looked up on the way, as the trace of the side panel (traces.py).
 The end        "Bye", 25 s of silence with no work going on, or 3 minutes without a word from the person.
 """
 
@@ -33,6 +34,7 @@ from ears import Ears, sounds_unfinished
 from language import LanguageCheck
 from mouth import Line, Mouth, Sentence, Speaker
 from talker import LOOK, STOP, WORK, Intent, Message, Moment, Talker
+from traces import Trace
 from tts import SarvamTTS
 from words import NAMES, clean, cut_sentences, is_goodbye, is_listening_noise, written_language
 
@@ -87,6 +89,7 @@ class Reply:
     asked_at: datetime | None = None
     news: list[str] = field(default_factory=list)
     is_update: bool = False
+    trace: Trace = field(default_factory=Trace)
 
 
 @dataclass
@@ -231,25 +234,28 @@ class Conversation:
         if not reply.accepted:
             return
         if STOP in reply.tools:
+            reply.trace.tool(STOP, "Stopped the work").end()
             self._save(self.desk.stop())
         elif WORK in reply.tools and reply.asked_at:
             reply.asked_at = None  # the run of the work saves these words
             self._save(self.desk.give(reply.question))
         elif LOOK in reply.tools and reply.asked_at:
-            self.looking = Look(Reply(reply.question, asked_at=reply.asked_at), reply.asked_at)
+            self.looking = Look(Reply(reply.question, asked_at=reply.asked_at, trace=reply.trace), reply.asked_at)
             reply.asked_at = None  # saved together with what it saw
             self.looking.task = self._spawn(self._look(self.looking))
         reply.tools = []
 
     async def _look(self, look: Look) -> None:
         self.tell_page({"type": "look"})
-        cards = await self.desk.whiteboard()
+        step = look.answer.trace.tool(LOOK, "Looked at the whiteboard", {"question": look.answer.question})
+        step.output = cards = await self.desk.whiteboard()
         note = SEEN.format(question=look.answer.question, cards=cards)
         messages = [*self.messages, {"role": "user", "content": note}]
         look.answer.task = self._spawn(self._write(look.answer, messages, may_act=False))
         with contextlib.suppress(TimeoutError):
             async with asyncio.timeout(BACK_AFTER_S):
                 await look.back.wait()
+        step.end()
         while self.current or self.early or self.user_talking:
             await asyncio.sleep(0.05)
         self.looking, self.current = None, look.answer
@@ -263,7 +269,7 @@ class Conversation:
         for task in (look.task, look.answer.task):
             if task:
                 task.cancel()
-        self._save(self.chat.talked(look.answer.question, "", look.asked_at))
+        self._save(self.chat.talked(look.answer.question, "", look.asked_at, look.answer.trace.steps))
 
     async def _keep_informed(self) -> None:
         while True:
@@ -315,7 +321,8 @@ class Conversation:
     async def _write(self, reply: Reply, messages: list[Message], extra: str = "", may_act: bool = True) -> None:
         board, must_act = self.desk.board(), False
         if may_act:
-            _, must_act = await asyncio.gather(self._learn_language(reply.question), self.intent.is_work(messages, board))
+            check = reply.trace.decision("Checking if this needs a tool")
+            _, must_act = await asyncio.gather(self._learn_language(reply.question), self.intent.is_work(messages, board, check))
         moment = Moment(NAMES[self.language], board, extra, may_act, must_act)
         sentences: asyncio.Queue[str | None] = asyncio.Queue()
         speaking = asyncio.create_task(self._speak(reply.line, sentences))
@@ -333,9 +340,10 @@ class Conversation:
 
     async def _write_sentences(self, reply: Reply, messages: list[Message], moment: Moment, sentences: asyncio.Queue[str | None]) -> None:
         rest, written, says = "", False, []
+        step = reply.trace.decision("Answering")
         try:
             async with asyncio.timeout(FIRST_WORD_LIMIT_S) as limit:
-                async for text in self.talker.reply(messages, moment):
+                async for text in self.talker.reply(messages, moment, step):
                     limit.reschedule(None)
                     if isinstance(text, dict):
                         reply.tools.append(text["tool"])
@@ -351,11 +359,22 @@ class Conversation:
             if not written and (say := next(filter(None, says), "On it." if says else "")):
                 written = True
                 sentences.put_nowait(say)
+            step.end(self._decided(reply.tools, moment))
             self._act(reply)
         except (TimeoutError, OpenAIError, LookupError) as error:
             log.error("the talking model failed: %s: %s", type(error).__name__, str(error)[:300])
+            step.end("The voice model did not answer", "failed")
         if not written and not reply.is_update:
             sentences.put_nowait(TROUBLE.get(self.language, TROUBLE["en-IN"]))
+
+    @staticmethod
+    def _decided(tools: list[str], moment: Moment) -> str:
+        """The line of the trace for what the talking model chose."""
+        if STOP in tools:
+            return "Decided to stop the work"
+        if LOOK in tools:
+            return "Decided to look at the whiteboard"
+        return "Answered without a tool" if moment.may_act else "Answered from what it saw"
 
     async def _say(self, reply: Reply, text: str) -> None:
         sentences: asyncio.Queue[str | None] = asyncio.Queue()
@@ -421,7 +440,7 @@ class Conversation:
             return
         heard = reply.line.heard()
         if reply.asked_at:
-            self._save(self.chat.talked(reply.question, heard, reply.asked_at))
+            self._save(self.chat.talked(reply.question, heard, reply.asked_at, reply.trace.steps))
         if not heard:
             return
         self.desk.told.update(reply.news)

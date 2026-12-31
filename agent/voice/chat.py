@@ -1,7 +1,7 @@
 """What a call reads and writes in Postgres: the open chat between one person and one agent, the same one the side panel shows.
 
     work     a run that waits for the worker, exactly like a written message (client/src/modules/activity/server.ts)
-    talk     a run that is over already: what the person said, and what they heard back
+    talk     a run that is over already: what the person said, what they heard back, and the steps in between (traces.py)
 
 Always as one company: row-level security hides all the others.
 """
@@ -16,9 +16,11 @@ from uuid import UUID, uuid4
 
 from psycopg import AsyncConnection
 from psycopg.rows import dict_row
+from psycopg.types.json import Jsonb
 from psycopg_pool import AsyncConnectionPool
 
 from agent import Wish
+from traces import Step
 
 Connection = AsyncConnection[dict[str, Any]]
 Pool = AsyncConnectionPool[Connection]
@@ -33,8 +35,13 @@ NAMED = """
 UPDATE sessions SET title = CASE WHEN title = 'New chat' THEN %s ELSE title END
  WHERE agent_id = %s AND user_id = %s AND closed_at IS NULL RETURNING id"""
 RUN = """
-INSERT INTO runs (tenant_id, agent_id, session_id, kind, title, task, idempotency_key, status, result, created_at, started_at, ended_at)
-VALUES (%s, %s, %s, 'chat', %s, %s, %s, %s, %s, coalesce(%s, now()), %s, %s) RETURNING id"""
+INSERT INTO runs (tenant_id, agent_id, session_id, kind, title, task, idempotency_key, status, result, created_at, started_at, ended_at,
+                  tokens_in, tokens_out)
+VALUES (%s, %s, %s, 'chat', %s, %s, %s, %s, %s, coalesce(%s, now()), %s, %s, %s, %s) RETURNING id"""
+STEP = """
+INSERT INTO run_steps (tenant_id, run_id, turn, place, kind, title, tool, status, input, output, tries, tokens_in, tokens_out,
+                       started_at, ended_at)
+VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, 1, %s, %s, %s, coalesce(%s, now()))"""
 SAID = """
 INSERT INTO messages (tenant_id, from_user_id, to_agent_id, session_id, run_id, text, idempotency_key, created_at)
 VALUES (%s, %s, %s, %s, %s, %s, %s, coalesce(%s, now()))"""
@@ -97,14 +104,15 @@ class Chat:
         """The worker takes it from here (infra/workers/dispatcher.py)."""
         await self._save(f"message:{uuid4()}", text, "queued", "", None)
 
-    async def talked(self, said: str, answer: str, at: datetime) -> None:
-        await self._save(f"talk:{uuid4()}", said, "done" if answer else "stopped", answer, at)
+    async def talked(self, said: str, answer: str, at: datetime, steps: list[Step]) -> None:
+        await self._save(f"talk:{uuid4()}", said, "done" if answer else "stopped", answer, at, steps)
 
     async def stop(self, runs: list[UUID]) -> None:
         async with self.db() as db:
             await db.execute(STOP, (runs, self.agent))
 
-    async def _save(self, key: str, text: str, status: str, answer: str, at: datetime | None) -> None:
+    async def _save(self, key: str, text: str, status: str, answer: str, at: datetime | None, steps: list[Step] | None = None) -> None:
+        steps = steps or []
         text = text.replace("\0", "")[:LONGEST]
         title = " ".join(text.split())[:TITLE]
         ended = datetime.now(at.tzinfo) if at else None
@@ -112,12 +120,22 @@ class Chat:
             await db.execute(SESSION, (self.tenant, self.agent, self.user))
             row = await (await db.execute(NAMED, (title, self.agent, self.user))).fetchone()
             session = row["id"] if row else None
-            run = (self.tenant, self.agent, session, title, text, key, status, answer, at, at, ended)
+            tokens = (sum(step.tokens_in for step in steps), sum(step.tokens_out for step in steps))
+            run = (self.tenant, self.agent, session, title, text, key, status, answer, at, at, ended, *tokens)
             row = await (await db.execute(RUN, run)).fetchone()
             id = row["id"] if row else None
             await db.execute(SAID, (self.tenant, self.user, self.agent, session, id, text, key, at))
             if answer:
                 await db.execute(ANSWERED, (self.tenant, self.agent, session, id, answer, f"reply:{id}"))
+            for step in steps:
+                await db.execute(STEP, self._row(id, step))
+
+    def _row(self, run: UUID | None, step: Step) -> tuple[Any, ...]:
+        kind, status = "tool" if step.tool else "progress", step.status or "stopped"
+        said = Jsonb(step.input) if step.input else None
+        output = step.output.replace("\0", "")[:LONGEST] or None
+        line = (self.tenant, run, step.turn, step.place, kind, step.title[:300], step.tool, status, said, output)
+        return (*line, step.tokens_in, step.tokens_out, step.began, step.ended)
 
 
 def make_pool(url: str) -> Pool:

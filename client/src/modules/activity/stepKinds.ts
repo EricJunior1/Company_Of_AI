@@ -2,6 +2,7 @@
 // A new tool of ours in shared/tools.json needs a line here. Connected apps show their logo.
 import {
   Brain,
+  CircleStop,
   ClipboardList,
   createLucideIcon,
   FileText,
@@ -40,6 +41,14 @@ export const THINKING: StepKind = { name: "Thinking", Icon: Brain };
 export const OTHER: StepKind = { name: "Tool", Icon: Wrench };
 const TOOLS: Record<string, StepKind> = {
   add_card: { name: "Whiteboard", Icon: ClipboardList },
+  // the two tools of a voice call (agent/voice/talker.py)
+  look_at_whiteboard: {
+    name: "Whiteboard",
+    Icon: ClipboardList,
+    doing: "Looking at the whiteboard",
+    did: "Looked at the whiteboard",
+  },
+  stop_it: { name: "Stop work", Icon: CircleStop, did: "Stopped the work" },
   search: { name: "Web search", Icon: WebSearch }, // several searches at once
   read_pages: { name: "Reading pages", Icon: FileText },
   search_web: {
