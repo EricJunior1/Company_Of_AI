@@ -11,15 +11,15 @@ Each one has a name, a voice, a job and a desk in your own 3D office.
 [![Licence: Apache 2.0](https://img.shields.io/badge/licence-Apache_2.0-blue.svg)](LICENSE)
 [![Pull requests welcome](https://img.shields.io/badge/pull_requests-welcome-brightgreen.svg)](CONTRIBUTING.md)
 
-[Quick start](#quick-start) · [Setup guide](SETUP.md) · [Good first issues](#good-first-issues) · [Where the project is](#where-the-project-is) · [How it fits together](#how-it-fits-together) · [Contributing](CONTRIBUTING.md)
+[Quick start](#quick-start) · [Setup guide](SETUP.md) · [Good first issues](#good-first-issues) · [How it fits together](#how-it-fits-together) · [Contributing](CONTRIBUTING.md)
 
 </div>
 
 ## What we are building
 
-You give your company a goal and a deadline in the evening. The Manager splits it into cards on a whiteboard, the other agents work through them overnight, and in the morning they tell you what got done in a spoken standup. Nothing is sent, posted or paid for until you approve it.
+You give your company a goal and a deadline in the evening. The Manager splits it into cards on a whiteboard, the other agents work through them overnight, and in the morning they tell you what got done in a spoken standup. Nothing is sent, posted or paid for until you approve it, unless you set that kind of action to Allow.
 
-**It is early.** You can walk around the office and set up your team today. The engine that runs the agents is built, but no real AI model drives it yet, so the agents do not do real work. That is the part we are building now. [See exactly what works](#where-the-project-is).
+**Start with the Manager.** Type, or say "Hey" and its name. It reads your Gmail, Notion and Google Docs, searches the web, puts tasks on the whiteboard and asks before it sends anything. You see every step it took. The rest of the team is next.
 
 ## Meet the team
 
@@ -40,14 +40,14 @@ cd Company_Of_AI
 docker compose up
 ```
 
-Open <http://localhost:3000/auth> and enter your name. You are the owner of this office; a password is optional on your own computer. The first run downloads and builds, so it takes a few minutes. Stop it with `Ctrl+C`; your data is kept.
+Open <http://localhost:3000/auth> and enter your name. You are the owner of this office; a password is optional on your own computer. To have the Manager answer, put `OPENAI_API_KEY` in a `.env` file; to talk to it, add `SARVAM_API_KEY` too. The first run downloads and builds, so it takes a few minutes. Stop it with `Ctrl+C`; your data is kept.
 
 That one command starts six services: the web app, the worker that runs the agents, the policy server, the voice server, Temporal and Postgres. **[SETUP.md](SETUP.md) explains each one**, which key switches on what, and what to do when something is wrong.
 
 <details>
 <summary>Optional keys, another port, and safety</summary>
 
-- Voice previews need `SARVAM_API_KEY` in a `.env` file next to `compose.yaml`. See [.env.example](.env.example).
+- Voice calls and voice previews need `SARVAM_API_KEY` in a `.env` file next to `compose.yaml`. See [.env.example](.env.example).
 - The agents think with `OPENAI_API_KEY`, in the same file.
 - Connecting apps (Gmail, Slack, Stripe and others) needs `COMPOSIO_API_KEY` in the same file. Get a project key at [platform.composio.dev](https://platform.composio.dev).
 - Port 3000 taken? Set `WEB_PORT`, for example `WEB_PORT=3010 docker compose up` (PowerShell: `$env:WEB_PORT=3010; docker compose up`).
@@ -69,7 +69,7 @@ docker compose up -d --build
 docker compose logs web
 ```
 
-The logs show a link to set up your office. It works once: choose a name and a password there. HTTPS is set up for you, and everything starts again after a reboot. Do this before the first start: a database made without these passwords keeps the public ones.
+The logs show a link to set up your office. It works once: choose a name and a password there. HTTPS is set up for you, and everything starts again after a reboot. Voice calls are not part of the server setup yet: they work on your own computer. Do this before the first start: a database made without these passwords keeps the public ones.
 
 </details>
 
@@ -79,26 +79,25 @@ New here? Each of these is small, needs no paid API key, and says when it is don
 
 | Issue | You will touch | Skills |
 |---|---|---|
-| [Say when the voice key is missing](https://github.com/ronitrai27/Company_Of_AI/issues/4) | Agent settings | TypeScript, React |
 | [Add a "page not found" page](https://github.com/ronitrai27/Company_Of_AI/issues/30) | The web app | Basic React |
 | [Add more cities to the time zone list](https://github.com/ronitrai27/Company_Of_AI/issues/32) | Settings | A little TypeScript |
 | [Remove unused starter pictures](https://github.com/ronitrai27/Company_Of_AI/issues/33) | The web app | Git only |
 | [Write a backup and restore guide](https://github.com/ronitrai27/Company_Of_AI/issues/34) | The README | A little Docker, clear writing |
+| [Read CSV files](https://github.com/ronitrai27/Company_Of_AI/issues/41) | Company documents | TypeScript |
+| [Check the links in our docs](https://github.com/ronitrai27/Company_Of_AI/issues/42) | CI | GitHub Actions, Markdown |
+| [Keep dependencies up to date](https://github.com/ronitrai27/Company_Of_AI/issues/43) | CI | GitHub, a little YAML |
 
 Want something bigger? These need some experience:
 
 | Issue | You will touch | Skills |
 |---|---|---|
-| [Save a picture of your office](https://github.com/ronitrai27/Company_Of_AI/issues/11) | The 3D office | React, a little Three.js |
-| [Read PowerPoint files](https://github.com/ronitrai27/Company_Of_AI/issues/13) | Company documents | TypeScript, a little XML |
-| [Move through the toolbar with arrow keys](https://github.com/ronitrai27/Company_Of_AI/issues/6) | The 3D office | React, accessibility |
-| [Check Python code with Ruff](https://github.com/ronitrai27/Company_Of_AI/issues/7) | CI | Python, GitHub Actions |
-| [Shut down cleanly on SIGTERM](https://github.com/ronitrai27/Company_Of_AI/issues/8) | Gateway, sandbox controller | Rust |
 | [Show a clear message when 3D cannot start](https://github.com/ronitrai27/Company_Of_AI/issues/35) | The 3D office | React, a little Three.js |
 | [Change the plants in the meeting room](https://github.com/ronitrai27/Company_Of_AI/issues/36) | The meeting room | Blender, basic Python, React |
 | [Save and share your office design](https://github.com/ronitrai27/Company_Of_AI/issues/37) | The 3D office | React, TypeScript |
 | [Test the document reader](https://github.com/ronitrai27/Company_Of_AI/issues/38) | Company documents | TypeScript, testing |
 | [Test the main screens in a real browser](https://github.com/ronitrai27/Company_Of_AI/issues/39) | CI | Playwright, GitHub Actions |
+| [Add health checks for the web app and voice](https://github.com/ronitrai27/Company_Of_AI/issues/44) | Docker | Docker Compose |
+| [Add keyboard shortcuts](https://github.com/ronitrai27/Company_Of_AI/issues/45) | The 3D office | React, accessibility |
 
 On hold until our own model support is ready: [local models such as Ollama](https://github.com/ronitrai27/Company_Of_AI/issues/15). Your ideas are welcome there already.
 
@@ -125,6 +124,7 @@ In the picture below, every box has code in this repo today. Solid lines are con
 ```mermaid
 flowchart LR
   web["Web app and 3D office<br/>Next.js, React Three Fiber"]
+  voice["Voice calls<br/>Python, LiveKit"]
   gateway["Gateway<br/>Rust"]
   db[("Postgres<br/>row-level security")]
   memory["Agent memory<br/>Python"]
@@ -135,12 +135,14 @@ flowchart LR
   apps["Your apps<br/>Composio"]
 
   web --> db
+  web --> voice
+  voice --> db
   web -.-> gateway
   gateway --> db
   runtime --> db
   runtime -.-> memory
   memory --> db
-  runtime -.-> policy
+  runtime --> policy
   policy --> db
   policy --> apps
   policy -.-> sandbox
@@ -149,9 +151,9 @@ flowchart LR
 
 Three ideas shape the design:
 
-- **One runtime, many roles.** A Researcher and a Manager run the same code. A role is a config, not a new program.
+- **One runtime, many roles.** Every agent runs on the same worker, tools and rules. What only one agent does lives in its own folder.
 - **Your company's data stays yours.** Every company table is protected by row-level security in Postgres.
-- **Agents ask first.** Anything external or hard to undo waits for your yes. You see the exact email or change, and accept or reject it.
+- **Agents ask first.** Anything external or hard to undo waits for your yes, unless you set it to Allow. You see the exact email or change, and accept or reject it.
 
 | Folder | What |
 |---|---|
@@ -164,7 +166,7 @@ Three ideas shape the design:
 | [`db/`](db/) | Postgres migrations |
 | [`infra/`](infra/) | Docker, Blender scripts, E2B template, and the [Temporal worker](infra/workers/) that runs the agents |
 
-Want the details? Start with [what Docker starts](SETUP.md), [how a voice call works](Voice_pipeline.md), [how a request gets in](server/README.md), [how a run works](infra/workers/README.md), [how agents use memory](agent/memory/README.md) or [the database](db/README.md).
+Want the details? Start with [what Docker starts](SETUP.md), [the rules agents work under](Controle_plane.md), [how a voice call works](Voice_pipeline.md), [how a request gets in](server/README.md), [how a run works](infra/workers/README.md), [how agents use memory](agent/memory/README.md) or [the database](db/README.md).
 
 ## Contributing
 
