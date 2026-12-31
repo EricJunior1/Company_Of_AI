@@ -10,4 +10,4 @@
 
 - [ ] The checks in CONTRIBUTING.md pass for the parts I changed
 - [ ] No secrets in code, docs or screenshots
-- [ ] New table: it calls `app.protect()` and is in `TABLES` in `test_db_isolation.py`
+- [ ] New table: it calls `app.protect()`

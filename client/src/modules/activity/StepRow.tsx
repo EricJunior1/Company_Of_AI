@@ -4,9 +4,12 @@ import { ChevronRight, Loader2 } from "lucide-react";
 import styles from "./activity.module.css";
 import { KindIcon } from "./KindIcon";
 import { LinkChips } from "./LinkChips";
+import { Markdown } from "./Markdown";
 import { kindOf } from "./stepKinds";
 import { duration } from "./story";
 import type { Step } from "./types";
+
+const NUMBERS = new Intl.NumberFormat("en-IN");
 
 const ENDINGS: Partial<Record<Step["status"], string>> = {
   queued: "Waiting",
@@ -42,6 +45,15 @@ export function StepRow({ step, now }: { step: Step; now: number }) {
           </span>
         )}
       </span>
+      {!running && took !== null && took > 0 && (
+        <span
+          className={`ml-auto shrink-0 pl-2 text-xs leading-6 text-neutral-600 tabular-nums ${thought ? "mr-5.5" : ""}`}
+        >
+          {step.tokensIn > 0 &&
+            `${NUMBERS.format(step.tokensIn + step.tokensOut)} tokens · `}
+          {duration(took)}
+        </span>
+      )}
       {running && !thought && (
         <Loader2
           className="mt-1.5 size-3 shrink-0 animate-spin text-neutral-600 motion-reduce:animate-none"
@@ -54,7 +66,19 @@ export function StepRow({ step, now }: { step: Step; now: number }) {
   return (
     <li className={`relative pb-3 ${styles.step}`}>
       {thought ? (
-        <div className="flex items-start gap-2.5 py-0.5">{line}</div>
+        <>
+          <div
+            className="flex items-start gap-2.5 py-0.5"
+            title={running ? undefined : spent(step)}
+          >
+            {line}
+          </div>
+          {step.reasoning && (
+            <div className="ml-8.5 border-l-2 border-neutral-300 pl-3 [&_*]:text-neutral-600 [&>div]:mt-0.5">
+              <Markdown text={step.reasoning} writing={running} />
+            </div>
+          )}
+        </>
       ) : (
         <details className="group/step">
           <summary className="flex cursor-pointer list-none items-start gap-2.5 rounded-md py-0.5 outline-none focus-visible:ring-2 focus-visible:ring-neutral-900 [&::-webkit-details-marker]:hidden">
@@ -82,6 +106,16 @@ export function StepRow({ step, now }: { step: Step; now: number }) {
       <LinkChips links={links} />
     </li>
   );
+}
+
+/** What one thought took, when you point at it. */
+function spent({ tokensIn, tokensOut, tokensThinking }: Step) {
+  const parts = [
+    `${NUMBERS.format(tokensIn)} tokens in`,
+    `${NUMBERS.format(tokensOut)} out`,
+    tokensThinking && `${NUMBERS.format(tokensThinking)} of them thinking`,
+  ];
+  return parts.filter(Boolean).join(", ");
 }
 
 function Block({ name, children }: { name: string; children: string }) {

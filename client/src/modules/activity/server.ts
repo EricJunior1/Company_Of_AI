@@ -20,6 +20,8 @@ const RUN = `r.id, r.session_id AS "sessionId", r.kind, r.title, r.task, r.statu
 
 const STEP = `s.run_id AS "runId", s.turn, s.place, s.kind, s.title, s.tool, s.status, s.input,
   left(s.output, 8000) AS output, s.links, s.tries,
+  s.reasoning, s.draft, s.tokens_in AS "tokensIn", s.tokens_out AS "tokensOut",
+  s.tokens_thinking AS "tokensThinking",
   ${ms("s.started_at")} AS "startedAt", ${ms("s.ended_at")} AS "endedAt"`;
 
 // $1 agent, $2 user, $3 an older chat or null. Without one: the open chat, all background work, and
@@ -165,6 +167,17 @@ export function newChat({ tenantId, userId }: Owner, agent: AgentLook) {
       "INSERT INTO sessions (tenant_id, agent_id, user_id) VALUES ($1, $2, $3)",
       [tenantId, agentId, userId],
     );
+  });
+}
+
+/** Removes a chat for good (db/0018_stream_and_forget.sql says what goes and what stays). */
+export function deleteChat({ tenantId, userId }: Owner, id: string) {
+  return asTenant(tenantId, async (db) => {
+    const { rows } = await db.query<{ done: "deleted" | "working" | "gone" }>(
+      "SELECT app.forget_chat($1, $2) AS done",
+      [id, userId],
+    );
+    return rows[0].done;
   });
 }
 

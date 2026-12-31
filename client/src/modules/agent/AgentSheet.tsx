@@ -72,7 +72,7 @@ export function AgentSheet({
       role="dialog"
       aria-label={`${saved.name}, ${agent.job}`}
       tabIndex={-1}
-      className="absolute inset-y-0 right-0 z-30 flex w-140 max-w-full flex-col border-l border-neutral-300 bg-white shadow-[-12px_0_40px_rgba(0,0,0,0.08)] outline-none transition duration-300 ease-[cubic-bezier(0.3,0.8,0.3,1)] motion-reduce:transition-none starting:translate-x-full"
+      className="absolute inset-y-0 right-0 z-30 flex w-122.5 max-w-full flex-col border-l border-neutral-300 bg-white shadow-[-12px_0_40px_rgba(0,0,0,0.08)] outline-none transition duration-300 ease-[cubic-bezier(0.3,0.8,0.3,1)] motion-reduce:transition-none starting:translate-x-full"
     >
       <header className="mx-4 flex items-center gap-2 border-b border-neutral-300 py-3">
         <span

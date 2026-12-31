@@ -1,12 +1,13 @@
 // A select we can style: a button that opens a list. Mouse and keyboard (arrows, Home, End, Enter,
 // Escape, Tab) work as in the native one.
-import { Check, ChevronDown } from "lucide-react";
+import { Check, ChevronDown, Trash2 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
 export function Dropdown({
   id,
   value,
   onChange,
+  onDelete,
   options,
   aria,
   corners = "rounded-xl",
@@ -14,6 +15,8 @@ export function Dropdown({
   id: string;
   value: string;
   onChange: (value: string) => void;
+  /** gives every row a bin. Called after a second click on "Delete" (or the Delete key twice) */
+  onDelete?: (id: string) => void;
   options: { id: string; name: string; note?: string; icon?: ReactNode }[];
   /** its name, when there is no <label> for it */
   aria?: React.AriaAttributes;
@@ -22,6 +25,7 @@ export function Dropdown({
 }) {
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0); // what Enter would pick
+  const [sure, setSure] = useState(""); // the row that asks "Delete for good?"
   const list = useRef<HTMLDivElement>(null);
   const chosen = options.find((o) => o.id === value);
 
@@ -32,7 +36,13 @@ export function Dropdown({
         options.findIndex((o) => o.id === value),
       ),
     );
+    setSure("");
     setOpen(true);
+  };
+  const remove = (id: string) => {
+    if (sure !== id) return setSure(id);
+    onDelete?.(id);
+    setOpen(false);
   };
   const pick = (i: number) => {
     onChange(options[i].id);
@@ -61,7 +71,11 @@ export function Dropdown({
       Home: 0,
       End: last,
     };
-    if (e.key in to) setActive(to[e.key]);
+    if (e.key in to) {
+      setActive(to[e.key]);
+      setSure("");
+    } else if (e.key === "Delete" && onDelete) remove(options[active].id);
+    else if (e.key === "Escape" && sure) setSure("");
     else if (e.key === "Enter" || e.key === " ") pick(active);
     else if (e.key === "Escape")
       setOpen(false); // only the list, not the sheet
@@ -125,27 +139,83 @@ export function Dropdown({
               onMouseDown={(e) => e.preventDefault()} // the button keeps the focus
               onMouseEnter={() => setActive(i)}
               onClick={() => pick(i)}
-              className={`flex cursor-pointer items-center gap-2 ${corners} px-2.5 py-1.5 text-[13px] ${
+              className={`flex min-h-8.5 cursor-pointer items-center gap-2 ${corners} px-2.5 py-1 text-[13px] ${
                 i === active ? "bg-neutral-100" : ""
               }`}
             >
               {o.icon}
-              <span className="truncate font-medium text-neutral-900">
+              <span
+                className={`truncate font-medium text-neutral-900 ${onDelete ? "min-w-0 flex-1" : ""}`}
+              >
                 {o.name}
               </span>
-              <span className="min-w-0 flex-1 truncate text-neutral-600">
-                {o.note}
-              </span>
-              {o.id === value && (
-                <Check
-                  className="size-4 shrink-0 text-neutral-900"
-                  aria-hidden="true"
-                />
+              {sure === o.id ? (
+                <SureRow onYes={() => remove(o.id)} onNo={() => setSure("")} />
+              ) : (
+                <>
+                  <span
+                    className={`truncate text-neutral-600 ${onDelete ? "shrink-0" : "min-w-0 flex-1"}`}
+                  >
+                    {o.note}
+                  </span>
+                  {o.id === value && (
+                    <Check
+                      className="size-4 shrink-0 text-neutral-900"
+                      aria-hidden="true"
+                    />
+                  )}
+                  {onDelete && (
+                    <button
+                      type="button"
+                      tabIndex={-1}
+                      aria-label={`Delete ${o.name}`}
+                      title="Delete for good"
+                      onClick={(e) => {
+                        e.stopPropagation(); // not: open this chat
+                        remove(o.id);
+                      }}
+                      className="grid size-6.5 shrink-0 cursor-pointer place-items-center rounded-md text-neutral-600 transition-colors hover:bg-red-50 hover:text-red-600"
+                    >
+                      <Trash2 className="size-3.5" aria-hidden="true" />
+                    </button>
+                  )}
+                </>
               )}
             </div>
           ))}
         </div>
       )}
     </div>
+  );
+}
+
+/** Instead of the date and the bin, once the bin was clicked. */
+function SureRow({ onYes, onNo }: { onYes: () => void; onNo: () => void }) {
+  const button =
+    "h-6.5 cursor-pointer rounded-md px-2 text-xs font-medium transition-colors";
+  const only = (use: () => void) => (e: React.MouseEvent) => {
+    e.stopPropagation(); // not: open this chat
+    use();
+  };
+  return (
+    <span className="flex shrink-0 items-center gap-1">
+      <span className="mr-1 text-xs text-neutral-600">Delete for good?</span>
+      <button
+        type="button"
+        tabIndex={-1}
+        onClick={only(onYes)}
+        className={`${button} bg-red-600 text-white hover:bg-red-700`}
+      >
+        Delete
+      </button>
+      <button
+        type="button"
+        tabIndex={-1}
+        onClick={only(onNo)}
+        className={`${button} border border-neutral-300 bg-white text-neutral-900 hover:bg-neutral-100`}
+      >
+        Keep
+      </button>
+    </span>
   );
 }

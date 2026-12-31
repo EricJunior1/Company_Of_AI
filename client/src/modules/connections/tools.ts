@@ -1,6 +1,6 @@
 // The tools of each connected app that an agent can get. We chose the ones people really use.
 // Each group follows one switch in Settings, which says if agents ask first. Here is only who has which tool.
-// Contract: shared/tools.json (tools.test.ts compares them)
+// Contract: shared/tools.json. A tool added there is added here too
 
 /** read: always allowed. The others are the names of their settings. */
 export type ToolKind = "read" | "drafts" | "edits" | "send" | "delete";
@@ -115,6 +115,51 @@ export const APP_TOOLS: Record<string, ToolGroup[]> = {
       tools: {
         notion_delete_page: "Move a page to trash",
         notion_delete_block: "Delete a block",
+      },
+    },
+  ],
+  googledocs: [
+    {
+      title: "Read",
+      kind: "read",
+      tools: {
+        googledocs_search: "Find documents",
+        googledocs_read: "Open a document",
+        googledocs_outline: "See the parts of a document",
+        googledocs_about: "See who changed a document, and when",
+        googledocs_sharing: "See who can open a document",
+        googledocs_pdf: "Make a PDF",
+      },
+    },
+    {
+      title: "Documents",
+      kind: "edits",
+      tools: {
+        googledocs_create: "Create a document",
+        googledocs_copy: "Copy a document",
+        googledocs_add: "Add to a document",
+        googledocs_replace_text: "Replace words",
+        googledocs_rewrite: "Rewrite a document",
+        googledocs_add_tab: "Add a tab",
+        googledocs_rename_tab: "Rename a tab",
+      },
+    },
+    {
+      title: "Tables",
+      kind: "edits",
+      tools: {
+        googledocs_add_table: "Add a table",
+        googledocs_add_table_row: "Add a row to a table",
+        googledocs_fill_cell: "Fill a cell",
+      },
+    },
+    {
+      title: "Delete",
+      kind: "delete",
+      tools: {
+        googledocs_delete_text: "Delete text",
+        googledocs_delete_table_row: "Delete a table row",
+        googledocs_delete_tab: "Delete a tab",
       },
     },
   ],

@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
+from .shared.live import SILENT, Live
 from .shared.run import Agent, Decision, Place, Run, ToolFailed, ToolResult
 
 NOBODY = "I don't take work directly yet. Tell the Manager what you need, and it goes on the whiteboard."
@@ -16,9 +17,9 @@ class Team:
     def __init__(self, agents: Mapping[str, Agent]) -> None:
         self.agents = agents
 
-    async def decide(self, run: Run) -> Decision:
+    async def decide(self, run: Run, live: Live = SILENT) -> Decision:
         agent = self.agents.get(run.role)
-        return await agent.decide(run) if agent else Decision("The Manager takes this", answer=NOBODY)
+        return await agent.decide(run, live) if agent else Decision("The Manager takes this", answer=NOBODY)
 
     async def use(self, run: Run, tool: str, input: dict[str, Any], at: Place) -> ToolResult:
         agent = self.agents.get(run.role)

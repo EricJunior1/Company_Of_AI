@@ -32,14 +32,14 @@ export function Trace({
         onClick={() => setOpen(!open)}
         className="flex min-h-8 cursor-pointer items-center gap-2.5 rounded-md text-left text-[13px] text-neutral-600 tabular-nums outline-none transition-colors hover:text-neutral-900 focus-visible:ring-2 focus-visible:ring-neutral-900 disabled:cursor-default disabled:hover:text-neutral-600"
       >
-        <span className="grid size-6 shrink-0 place-items-center">
-          {steps.length > 0 && (
+        {steps.length > 0 && (
+          <span className="grid size-6 shrink-0 place-items-center">
             <ChevronRight
               className={`size-4 transition-transform motion-reduce:transition-none ${open ? "rotate-90" : ""}`}
               aria-hidden="true"
             />
-          )}
-        </span>
+          </span>
+        )}
         <span>
           {label}
           {failed > 0 && (

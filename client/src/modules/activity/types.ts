@@ -41,8 +41,25 @@ export const Step = z.object({
   output: z.string().nullable(),
   links: z.array(z.object({ title: z.string(), url: z.string() })),
   tries: z.number(),
+  /** what the model tells about its reasoning: a summary, OpenAI keeps the rest to itself */
+  reasoning: z.string(),
+  /** the answer so far, while it is being written */
+  draft: z.string(),
+  tokensIn: z.number(),
+  tokensOut: z.number(),
+  /** part of tokensOut */
+  tokensThinking: z.number(),
   startedAt: time,
   endedAt: time,
+});
+
+/** A piece of text the moment a model writes it. `at`: at which character it belongs, 0 starts again. */
+export const Words = z.object({
+  run: z.string(),
+  turn: z.number(),
+  part: z.enum(["reasoning", "draft"]),
+  at: z.number(),
+  text: z.string(),
 });
 
 /** The agents at work right now, by id. */
@@ -64,4 +81,5 @@ export type Live = z.infer<typeof Live>;
 export type Session = z.infer<typeof Session>;
 export type Run = z.infer<typeof Run>;
 export type Step = z.infer<typeof Step>;
+export type Words = z.infer<typeof Words>;
 export type Snapshot = z.infer<typeof Snapshot>;

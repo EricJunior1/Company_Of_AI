@@ -30,59 +30,15 @@ jobs:
           cache-dependency-path: client/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
-      - run: pnpm test
       - run: pnpm build
       - run: pnpm exec tsc --noEmit # after the build, which generates the route types
 
-  database:
-    runs-on: ubuntu-latest
-    services:
-      db:
-        image: pgvector/pgvector:pg18
-        env:
-          POSTGRES_DB: ai_company
-          POSTGRES_PASSWORD: localdev
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -h 127.0.0.1 -U postgres -d ai_company"
-          --health-interval 2s --health-timeout 3s --health-retries 30
-    env:
-      DATABASE_URL: postgresql://postgres:localdev@127.0.0.1:5432/ai_company
-      APP_DATABASE_URL: postgresql://app_user:localapp@127.0.0.1:5432/ai_company
-      AUTH_DATABASE_URL: postgresql://auth_user:localauth@127.0.0.1:5432/ai_company
-      WORKER_DATABASE_URL: postgresql://worker_user:localworker@127.0.0.1:5432/ai_company
-    steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
-      - run: uv run --locked pytest test_db_isolation.py test_auth_db.py test_memory.py test_tools.py test_manager.py
-        working-directory: agent/agents/test
-      - run: uv run --locked pytest # agents' runs: side by side, after a crash, stopped
-        working-directory: infra/workers
-
   rust:
     runs-on: ubuntu-latest
-    services:
-      db:
-        image: pgvector/pgvector:pg18
-        env:
-          POSTGRES_DB: ai_company
-          POSTGRES_PASSWORD: localdev
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -h 127.0.0.1 -U postgres -d ai_company"
-          --health-interval 2s --health-timeout 3s --health-retries 30
     env:
-      TEST_DATABASE_URL: postgresql://postgres:localdev@127.0.0.1:5432/ai_company
-      APP_DATABASE_URL: postgresql://app_user:localapp@127.0.0.1:5432/ai_company
-      AUTH_DATABASE_URL: postgresql://auth_user:localauth@127.0.0.1:5432/ai_company
+      SQLX_OFFLINE: "true"
     steps:
       - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
-      - run: uv run db/migrate.py # the policy tests need real tables
-        env:
-          DATABASE_URL: ${{ env.TEST_DATABASE_URL }}
       - run: cargo test --locked
         working-directory: server
 

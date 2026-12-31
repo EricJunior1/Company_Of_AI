@@ -9,8 +9,8 @@ Three agents or thousands: each run is on its own. One can crash, wait or be sto
 | `dispatcher.py` | Sees new rows in `runs` and starts their workflow. Passes on Stop |
 | `workflow.py` | The loop of one run: decide, use tools, decide again, answer. Only ids, no data |
 | `steps.py` | What the loop does, saved in Postgres when it starts and when it ends |
+| `live.py` | Brings every word and thought of a model to the screen the moment it comes |
 | `context.py` | What an agent gets to know before it decides (chat, whiteboard, company), and where `add_card` saves a card |
-| `practice.py` | An agent without a model, to try all this for free: `uv run worker.py practice` |
 | `ask.py` | Ask the Manager something from the terminal |
 | `database.py` | Postgres, always as one company, as `worker_user`: it can save work, not change what agents may do |
 
@@ -31,22 +31,24 @@ docker compose logs -f worker
 
 Then `cd client; pnpm dev`. Changed something in `agent/`, `infra/workers/` or `server/`? The same command again.
 
-## Try it for free, without a model
+Without Docker for the worker: `docker compose stop worker`, then `cd infra/workers; uv run worker.py`.
+Kill it in the middle and start it again: each run goes on from its last finished step.
+
+Temporal Cloud instead of local: `TEMPORAL_ADDRESS`, `TEMPORAL_NAMESPACE` and `TEMPORAL_API_KEY` in `.env`.
+
+## Every word at once
 
 ```
-docker compose -f infra/docker-compose.yml up -d --wait     # Postgres and Temporal (its page: http://localhost:8233)
-docker compose stop worker                                  # two workers would share the work
-uv run db/migrate.py
-cd infra/workers
-uv run worker.py practice                                   # leave it running
-uv run practice.py                                          # in a second terminal: 3 agents start to work
+model -> brain.py (stream) -> live.py -> Postgres NOTIFY `words` -> web app -> browser
+                                 \-> once a second the text so far, into the row of the step
 ```
 
-Kill the worker in the middle and start it again: each run goes on from its last finished step.
+NOTIFY is fast but forgets: who is not listening misses it. The row is slow but stays. Together a page that opens in the
+middle of an answer starts from the row and goes on with the live words. Every piece says at which character it belongs, so a
+lost or doubled piece never shows as wrong text (`withWords` in `client/src/modules/activity/story.ts`).
 
-- Tests (free, their own database and Temporal): `uv run pytest`
-- Many runs at once: `uv run load.py 1000`. Results are at the bottom of the file.
-- Temporal Cloud instead of local: `TEMPORAL_ADDRESS`, `TEMPORAL_NAMESPACE` and `TEMPORAL_API_KEY` in `.env`.
+What stays of every step: the reasoning summary, the tools with what came back, tokens (and how many of them were thinking), the
+time to the first word and the time it took. OpenAI never gives out the reasoning itself, only a summary, and not for every thought.
 
 ## A step can run twice
 

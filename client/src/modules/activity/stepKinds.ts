@@ -1,5 +1,5 @@
 // What each kind of step looks like. One icon means one thing, everywhere in the panel.
-// A new tool of ours in shared/tools.json needs a line here (story.test.ts checks). Connected apps show their logo.
+// A new tool of ours in shared/tools.json needs a line here. Connected apps show their logo.
 import {
   Brain,
   ClipboardList,

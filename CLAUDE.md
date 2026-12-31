@@ -26,7 +26,7 @@ A web app where a founder runs a company of AI agents in a live 3D office. Each 
 |---|---|---|
 | `client/` | TypeScript | Next.js app, 3D office (R3F), 2D team view, agent creator, inspector, mic + VAD |
 | `server/` | Rust | One Cargo workspace: `gateway`, `policy`, `sandbox` (thin tenant-aware controller over E2B: lease, pause, resume, kill, reap) |
-| `agent/agents/` | Python | One folder per agent (`manager/`; later `gtm/`, `sre/` and so on) and `shared/` for everything they have in common: brain, tools, loop. An agent's folder never imports from another agent's. `test/` = tests and experiments. Start with its `README.md` |
+| `agent/agents/` | Python | One folder per agent (`manager/`; later `gtm/`, `sre/` and so on) and `shared/` for everything they have in common: brain, tools, loop. An agent's folder never imports from another agent's. `test/` = experiments, not in git. Start with its `README.md` |
 | `agent/memory/` | Python | Shared memory code every agent imports: store, search, formation, dreaming, validator, skills (design: `docs/MEMORY.md`) |
 | `agent/voice/` | Python | VAD-side server pieces, STT, name invocation, TTS (Sarvam bulbul:v4-flash) |
 | `shared/` | JSON Schema | Event and message contracts, generated into each language |
@@ -89,20 +89,20 @@ Fill this in as each part is scaffolded.
 - Everything but the web app (database, migrations, Temporal, policy server, worker with the agents): `docker compose up -d --build worker`, then `cd client; pnpm dev`. Look: `docker compose logs -f worker`.
 - Whole app (all that and the web app): `docker compose up`. CI (`.github/workflows/ci.yml`) runs it plus lint, build and tests.
 - Local database (Postgres 18 + pgvector, port 5434): `docker compose -f infra/docker-compose.yml up -d --wait`, stop with `... stop` (data stays).
-- Login: one owner per installation, no sign-up (`client/src/modules/auth/owner.ts`). On localhost the password is optional; on any other address it needs https and the one-time link from the logs. Tests: `cd client; pnpm test`. On a server: `compose.server.yaml`, see README.
+- Login: one owner per installation, no sign-up (`client/src/modules/auth/owner.ts`). On localhost the password is optional; on any other address it needs https and the one-time link from the logs. On a server: `compose.server.yaml`, see README.
 - Apply migrations: `uv run db/migrate.py` (needs `DATABASE_URL`, `APP_DATABASE_URL`, `AUTH_DATABASE_URL` and `WORKER_DATABASE_URL`, see `.env.example`).
-- Database isolation tests: `cd agent/agents/test; uv run pytest test_db_isolation.py`. A new table must call `app.protect()` and be added to `TABLES` there.
-- Login tests (database side): `cd agent/agents/test; uv run pytest test_auth_db.py`.
-- Memory tests (free, no LLM): `cd agent/agents/test; uv run pytest test_memory.py`. Watch an agent learn with a real model: `uv run memory_demo.py` (about 40 Groq calls, `--quick` about 20). How to use the memory: `agent/memory/README.md`.
+- A new table must call `app.protect()`.
+- Memory: how to use it is in `agent/memory/README.md`. Watch an agent learn with a real model: `cd agent/agents/test; uv run memory_demo.py` (about 40 Groq calls, `--quick` about 20).
 - Sandbox controller tests (Windows has no MSVC linker here, so build in Docker):
   `docker run --rm -v "${PWD}\server:/work" -v ai-company-cargo:/usr/local/cargo/registry -w /work -e CARGO_TARGET_DIR=/work/target-linux rust:1-bookworm cargo test -p sandbox`
   (add `--env-file .env` and `-- --ignored live_` for the real-E2B test).
 - Gateway: how to run, test and change its SQL is in `server/README.md`.
-- Policy server (holds the search and app keys, every tool call goes through it): how to run and test is in `server/README.md`. Its tests use fake providers and are free.
-- Agent runs (Temporal and the worker): `docker compose -f infra/docker-compose.yml up -d --wait` also starts Temporal (its page: http://localhost:8233). Then `cd infra/workers; uv run worker.py practice`, and `uv run practice.py` gives 3 agents free practice work. Tests (free): `uv run pytest`, many at once: `uv run load.py 1000`. How it works: `infra/workers/README.md`. Three real agents against the policies (under a cent, ask first): `policy_agents.py`, how to run it is at its top. The side panel is `client/src/modules/activity/`, its contract `shared/activity.schema.json`.
-- Not in git, only on ROX's computer (`agent/agents/test/.gitignore`): `agent_harness/`, `policy_agents.py`, `search_live.py`, the memory demo and benchmark and the sandbox experiments in `agent/agents/test/`. Public docs never point to them. The policy server for them: `docker run --rm -v "${PWD}:/repo" -v ai-company-cargo:/usr/local/cargo/registry -v aikya-policy-target:/target -w /repo/server -e CARGO_TARGET_DIR=/target -e SQLX_OFFLINE=true rust:1-bookworm cargo build -p policy --example fake_internet`.
-- Agent tools: who has which is in `shared/tools.json`, how they work in `agent/agents/shared/tools/README.md`. Free tests: `cd agent/agents/test; uv run pytest test_tools.py`. `search_live.py` costs money, ask first.
-- The Manager: `agent/agents/README.md`. Free tests: `cd agent/agents/test; uv run pytest test_manager.py`. Ask it something from the terminal: `cd infra/workers; uv run ask.py "..."` (real model). Whiteboard: `client/src/modules/board/`, the walk is `client/src/modules/office/boardWalk.ts`.
+- Policy server (holds the search and app keys, every tool call goes through it): how to run and test is in `server/README.md`.
+- Agent runs (Temporal and the worker): `docker compose -f infra/docker-compose.yml up -d --wait` also starts Temporal (its page: http://localhost:8233). How it works: `infra/workers/README.md`. Three real agents against the policies (under a cent, ask first): `policy_agents.py`, how to run it is at its top. The side panel is `client/src/modules/activity/`, its contract `shared/activity.schema.json`.
+- **No tests in git** (decided 2026-12-31): `test/`, `tests/`, `test_*.py`, `*.test.ts` and `server/policy/examples/` are in `.gitignore` and stay on ROX's computer. Don't add test or practice files unless ROX asks. Public docs never point to them. Only the small tests inside the Rust files run in CI. The policy server for the harness: `docker run --rm -v "${PWD}:/repo" -v ai-company-cargo:/usr/local/cargo/registry -v aikya-policy-target:/target -w /repo/server -e CARGO_TARGET_DIR=/target -e SQLX_OFFLINE=true rust:1-bookworm cargo build -p policy --example fake_internet`.
+- Live words: how a token gets from the model to the screen is in `infra/workers/README.md` ("Every word at once").
+- Agent tools: who has which is in `shared/tools.json`, how they work in `agent/agents/shared/tools/README.md`. `agent/agents/test/search_live.py` costs money, ask first.
+- The Manager: `agent/agents/README.md`. Ask it something from the terminal: `cd infra/workers; uv run ask.py "..."` (real model). Whiteboard: `client/src/modules/board/`, the walk is `client/src/modules/office/boardWalk.ts`.
 - Its harness: `agent/agents/test/agent_harness/`. Build the policy server first (the command above). `queries.py` asks the real Manager through the real worker (about half a cent, ask first; `queries.py free` uses a scripted model), `routing.py` and `checking.py` test the decisions, `apps_live.py` calls all 42 Gmail and Notion tools (free). `cards.py` and `hands.py` do the work of a card: in tests only, no agent uses them yet. Never run two that use Notion at the same time: they see each other's boards.
-- Rebuild the E2B template: `cd agent/agents/test; uv run python ../../../infra/e2b/template.py`
+- Rebuild the E2B template: `uv run --no-project --with e2b --with python-dotenv infra/e2b/template.py`
 

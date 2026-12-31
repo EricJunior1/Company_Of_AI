@@ -1,11 +1,11 @@
 // One run from start to end: what was asked, who worked on it, the timeline, the answer, and what it took.
 import { Square } from "lucide-react";
-import Image from "next/image";
 import { useState } from "react";
 import { toast } from "sonner";
 import type { Teammate } from "@/modules/office/agents";
+import { Markdown } from "./Markdown";
 import { CopyButton, Thumbs } from "./ReplyActions";
-import { duration, isActive } from "./story";
+import { duration, isActive, textOf } from "./story";
 import { Trace } from "./Trace";
 import type { Run, Step } from "./types";
 import { useNow } from "./useNow";
@@ -26,6 +26,7 @@ export function RunStory({
   const active = isActive(run);
   const now = useNow(active);
   const tokens = run.tokensIn + run.tokensOut;
+  const text = textOf(run, steps);
 
   return (
     <li className="border-b border-neutral-300 py-4 last:border-b-0">
@@ -48,15 +49,7 @@ export function RunStory({
         </div>
       )}
 
-      <div className="mb-1 flex min-h-8 items-center gap-2.5">
-        <Image
-          src={`/agents/${who.id}.webp`}
-          alt=""
-          width={160}
-          height={160}
-          unoptimized
-          className="size-6 shrink-0 object-contain"
-        />
+      <div className="flex min-h-8 items-center gap-2.5">
         <p className="min-w-0 flex-1 truncate text-sm font-medium text-neutral-900">
           {who.name}
         </p>
@@ -70,17 +63,17 @@ export function RunStory({
         now={now}
       />
 
-      {run.result && (
-        <p
-          className={`mt-2 text-[13px] leading-relaxed whitespace-pre-line wrap-anywhere ${run.status === "failed" ? "text-red-700" : "text-neutral-900"}`}
-        >
+      {run.status === "failed" ? (
+        <p className="mt-2 text-[13px] leading-relaxed whitespace-pre-line wrap-anywhere text-red-700">
           {run.result}
         </p>
+      ) : (
+        text && <Markdown text={text} writing={!run.result} />
       )}
       {!active && (
         <div className="mt-1.5 -ml-1.5 flex items-center">
-          {run.result && <CopyButton text={run.result} />}
-          {run.result && <Thumbs />}
+          {text && <CopyButton text={text} />}
+          {text && <Thumbs />}
           <p
             className="ml-1.5 text-xs text-neutral-600 tabular-nums"
             title={`${NUMBERS.format(run.tokensIn)} in, ${NUMBERS.format(run.tokensOut)} out`}

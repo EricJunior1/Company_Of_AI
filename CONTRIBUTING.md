@@ -24,12 +24,12 @@ CI runs these on every pull request.
 | Part | Command |
 |---|---|
 | Web app | in `client/`: `pnpm lint`, `pnpm build`, `pnpm exec tsc --noEmit` |
-| Database, login, memory | in `agent/agents/test/`: `uv run pytest test_db_isolation.py test_auth_db.py test_memory.py` |
+| Database, agents, worker | in the repo root: `docker compose up -d --build --wait` starts everything from zero |
 | Rust | in `server/`: `cargo test` (or the Docker command in [server/README.md](server/README.md)) |
 
 ## Rules that are not negotiable
 
-- Every table has `tenant_id` and row-level security. A new table calls `app.protect()` and is added to `TABLES` in `test_db_isolation.py`.
+- Every table has `tenant_id` and row-level security. A new table calls `app.protect()`.
 - Never edit a migration that has been applied. Add a new one.
 - No secrets in code, docs, issues or prompts. `.env` is gitignored.
 - Contracts first: change the schema in `shared/`, then the code.

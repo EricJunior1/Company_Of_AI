@@ -8,9 +8,10 @@ reads it too and refuses anything else.
 | `__init__.py` | `tools_for()`: the tools one agent gets, from its role and the app tools the founder left on |
 | `policy.py` | Sends a call to `server/policy`, which holds the keys, checks the budget and writes it down |
 | `search.py` | `search` (up to 5 topics at once: web, news, papers, patents) and `read_pages` (up to 5 at once) |
-| `app.py` | What Gmail and Notion have in common: asking policy, the warning in front of texts from outside, and what a change answers |
+| `app.py` | What all connected apps have in common: asking policy, the warning in front of texts from outside, and what a change answers |
 | `gmail.py` | 21 tools: search, read, drafts, send, reply, forward, labels, trash |
 | `notion.py` | 21 tools: search, pages, blocks, comments, databases and their rows |
+| `googledocs.py` | 19 tools: search, read, who has access, PDF, write, tabs, tables |
 | `notion_format.py` | Turns Notion's nested JSON into short text for a model, and values back into Notion's form |
 
 A tool here never talks to the internet itself and never sees a key.
@@ -19,7 +20,6 @@ A change answers `DONE: …` only when the app said so, and `FAILED: …` with t
 them apart by guessing, so nothing else may start with these words. Every model call goes through `../brain.py`, which
 asks policy first.
 
-Test them for free, without a network: `cd agent/agents/test; uv run pytest test_tools.py`.
 
 To add one: a line in `shared/tools.json`, a function here, and for a new kind of web search a function in
 `server/policy/src/web.rs`.

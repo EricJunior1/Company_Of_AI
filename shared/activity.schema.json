@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "activity.schema.json",
   "title": "Activity",
-  "description": "What the side panel shows. The web app sends these as server-sent events from GET /api/activity?agent=<slug>[&session=<id>]: first one `snapshot`, then a `run` or `step` for every row that changed, and `agents` when someone starts or stops working. A later event replaces the earlier one with the same id, so receiving one twice does no harm. Tables: db/0010_runs.sql.",
+  "description": "What the side panel shows. The web app sends these as server-sent events from GET /api/activity?agent=<slug>[&session=<id>]: first one `snapshot`, then a `run` or `step` for every row that changed, `agents` when someone starts or stops working, and `words` for every piece of text a model writes, the moment it does. A later event replaces the earlier one with the same id, so receiving one twice does no harm. Tables: db/0010_runs.sql, db/0018_stream_and_forget.sql.",
   "$defs": {
     "RunStatus": { "enum": ["queued", "running", "waiting", "done", "failed", "stopped"] },
     "StepStatus": { "enum": ["queued", "running", "done", "failed", "stopped"] },
@@ -38,21 +38,38 @@
     },
     "Step": {
       "type": "object",
-      "required": ["runId", "turn", "place", "kind", "title", "tool", "status", "input", "output", "links", "tries", "startedAt", "endedAt"],
+      "required": ["runId", "turn", "place", "kind", "title", "tool", "status", "input", "output", "links", "tries", "reasoning", "draft", "tokensIn", "tokensOut", "tokensThinking", "startedAt", "endedAt"],
       "properties": {
         "runId": { "type": "string", "format": "uuid" },
         "turn": { "type": "integer" },
         "place": { "type": "integer", "description": "0: what the agent decided. 1, 2, ...: the tools it used at the same time" },
         "kind": { "enum": ["progress", "tool"] },
-        "title": { "type": "string", "description": "A short summary, never raw model reasoning" },
+        "title": { "type": "string", "description": "A short summary" },
         "tool": { "type": ["string", "null"] },
         "status": { "$ref": "#/$defs/StepStatus" },
         "input": {},
         "output": { "type": ["string", "null"], "description": "Cut at 8,000 characters" },
         "links": { "type": "array", "items": { "type": "object", "properties": { "title": { "type": "string" }, "url": { "type": "string" } } } },
         "tries": { "type": "integer", "description": "More than 1: the worker crashed or the step failed, and it was done again" },
+        "reasoning": { "type": "string", "description": "What the model tells about its reasoning. OpenAI gives out a summary, never the reasoning itself. Empty when the model answered without thinking" },
+        "draft": { "type": "string", "description": "The answer so far, while it is being written. Empty when the run has its result" },
+        "tokensIn": { "type": "integer" },
+        "tokensOut": { "type": "integer" },
+        "tokensThinking": { "type": "integer", "description": "Part of tokensOut" },
         "startedAt": { "type": ["number", "null"] },
         "endedAt": { "type": ["number", "null"] }
+      }
+    },
+    "Words": {
+      "description": "A piece of text of a step that is still running (place 0). The worker sends it through NOTIFY `words` (infra/workers/live.py), together with the tenant, which the web server checks and leaves out. `at` says where the piece belongs. 0 starts the text again. When it is further than the text we have, something was missed: keep the piece until the saved step brings the rest.",
+      "type": "object",
+      "required": ["run", "turn", "part", "at", "text"],
+      "properties": {
+        "run": { "type": "string", "format": "uuid" },
+        "turn": { "type": "integer" },
+        "part": { "enum": ["reasoning", "draft"] },
+        "at": { "type": "integer", "description": "In UTF-16 units, as JavaScript counts" },
+        "text": { "type": "string" }
       }
     },
     "Snapshot": {

@@ -18,6 +18,7 @@ from temporalio.exceptions import ApplicationError
 
 from context import load_run
 from database import Connection, Pool, as_tenant
+from live import StepLive, Words
 
 MAX_TRIES = 10
 MAY_NOT = "may_not_go_on"  # the kind of error that ends a run at once, with its reason
@@ -62,8 +63,8 @@ async def heartbeat() -> AsyncIterator[None]:
 
 
 class Steps:
-    def __init__(self, pool: Pool, agent: Agent) -> None:
-        self.pool, self.agent = pool, agent
+    def __init__(self, pool: Pool, agent: Agent, words: Words) -> None:
+        self.pool, self.agent, self.words = pool, agent, words
 
     @activity.defn
     async def begin(self, ref: RunRef) -> bool:
@@ -94,16 +95,19 @@ class Steps:
                 await db.execute(
                     """INSERT INTO run_steps (tenant_id, run_id, turn, place, kind, title, status, tries, started_at)
                        VALUES (%s, %s, %s, 0, 'progress', 'Thinking', 'running', 1, clock_timestamp())
-                       ON CONFLICT (tenant_id, run_id, turn, place) DO UPDATE SET tries = run_steps.tries + 1""",
+                       ON CONFLICT (tenant_id, run_id, turn, place) DO UPDATE
+                          SET tries = run_steps.tries + 1, reasoning = '', draft = '', first_ms = NULL""",
                     (step.ref.tenant, *key),
                 )
                 run = await load_run(db, step.ref.run)
-            try:
-                decision = await self.agent.decide(run)
-            except MayNotGoOn as why:
-                raise ApplicationError(str(why), type=MAY_NOT, non_retryable=True) from why
+            live = StepLive(self.words, self.pool, step)
+            async with live.saved():
+                try:
+                    decision = await self.agent.decide(run, live)
+                except MayNotGoOn as why:
+                    raise ApplicationError(str(why), type=MAY_NOT, non_retryable=True) from why
             async with as_tenant(self.pool, step.ref.tenant) as db:
-                await save_decision(db, step, decision)
+                await save_decision(db, step, decision, live)
             return len(decision.tools)
 
     @activity.defn
@@ -158,13 +162,24 @@ async def count_tools(db: Connection, step: StepRef) -> int:
     return row["n"] if row else 0
 
 
-async def save_decision(db: Connection, step: StepRef, decision: Decision) -> None:
-    """All or nothing: the decision and its notes, the tools it asks for, its cost, and the answer if there is one."""
+async def save_decision(db: Connection, step: StepRef, decision: Decision, live: StepLive) -> None:
+    """All or nothing: the decision, its reasoning and its notes, the tools it asks for, its cost, and the answer if there is one."""
     ref = step.ref
     await db.execute(
-        """UPDATE run_steps SET status = 'done', title = %s, input = %s, ended_at = clock_timestamp()
+        """UPDATE run_steps SET status = 'done', title = %s, input = %s, ended_at = clock_timestamp(),
+                  reasoning = %s, draft = '', first_ms = %s, tokens_in = %s, tokens_out = %s, tokens_thinking = %s
             WHERE run_id = %s AND turn = %s AND place = 0""",
-        (decision.summary[:300], Jsonb(decision.notes) if decision.notes else None, ref.run, step.turn),
+        (
+            decision.summary[:300],
+            Jsonb(decision.notes) if decision.notes else None,
+            live.text["reasoning"],
+            live.first_ms,
+            decision.tokens_in,
+            decision.tokens_out,
+            decision.tokens_thinking,
+            ref.run,
+            step.turn,
+        ),
     )
     for place, call in enumerate(decision.tools, 1):
         await db.execute(

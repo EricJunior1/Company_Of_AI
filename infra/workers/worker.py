@@ -2,7 +2,6 @@
 
     uv run worker.py                 both queues, for your own computer
     uv run worker.py interactive     only chat, or only `background`: on a server, each has its own machines
-    uv run worker.py practice        the practice agent instead of the real ones: free, no model, no policy server
 
 The real agents need OPENAI_API_KEY, POLICY_TOKEN and the policy server (server/README.md). Without the keys the worker
 still runs, and every answer says what is missing.
@@ -14,12 +13,14 @@ import asyncio
 import logging
 import os
 import sys
+from collections.abc import Coroutine
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
 from agent_runtime.manager import Manager
 from agent_runtime.shared.brain import Brain
+from agent_runtime.shared.live import SILENT, Live
 from agent_runtime.shared.run import Agent, Decision, MayNotGoOn, Place, Run, ToolResult
 from agent_runtime.shared.tools import Policy
 from agent_runtime.team import Team
@@ -30,13 +31,12 @@ from temporalio.worker import Worker
 from context import Whiteboard
 from database import Pool, make_pool
 from dispatcher import Dispatcher
-from practice import PracticeAgent
+from live import Words
 from steps import Steps
 from workflow import RunWorkflow
 
 QUEUES = {"chat": "interactive", "background": "background"}  # kind of run -> queue
 AT_ONCE = {"interactive": 100, "background": 500}  # steps, not runs: a waiting run takes no place
-PRACTICE = "practice"
 
 
 class NotSetUp:
@@ -45,21 +45,21 @@ class NotSetUp:
     def __init__(self, missing: list[str]) -> None:
         self.why = f"{' and '.join(missing)} {'are' if len(missing) > 1 else 'is'} not set in .env"
 
-    async def decide(self, run: Run) -> Decision:
+    async def decide(self, run: Run, live: Live = SILENT) -> Decision:
         raise MayNotGoOn(self.why)
 
     async def use(self, run: Run, tool: str, input: dict[str, Any], at: Place) -> ToolResult:
         raise MayNotGoOn(self.why)
 
 
-def make_team(pool: Pool) -> Agent:
-    """Every agent we have, by role. A new one gets its line here."""
+def make_team(pool: Pool) -> tuple[Agent, list[Coroutine[Any, Any, None]]]:
+    """Every agent we have, by role. A new one gets its line here. And what has to run beside them."""
     if missing := [name for name in ("OPENAI_API_KEY", "POLICY_TOKEN") if not os.environ.get(name)]:
         logging.warning("agents can't work: %s missing", ", ".join(missing))
-        return NotSetUp(missing)
+        return NotSetUp(missing), []
     policy = Policy(os.environ.get("POLICY_URL") or "http://127.0.0.1:8090", os.environ["POLICY_TOKEN"])
     brain = Brain(policy, os.environ["OPENAI_API_KEY"])
-    return Team({"Manager": Manager(policy, brain, Whiteboard(pool))})
+    return Team({"Manager": Manager(policy, brain, Whiteboard(pool))}), [brain.keep_warm()]
 
 
 async def connect() -> Client:
@@ -72,8 +72,8 @@ async def connect() -> Client:
     )
 
 
-def make_worker(client: Client, pool: Pool, agent: Agent, queue: str) -> Worker:
-    steps = Steps(pool, agent)
+def make_worker(client: Client, pool: Pool, agent: Agent, words: Words, queue: str) -> Worker:
+    steps = Steps(pool, agent, words)
     return Worker(
         client,
         task_queue=queue,
@@ -89,14 +89,14 @@ def make_worker(client: Client, pool: Pool, agent: Agent, queue: str) -> Worker:
 async def main(names: list[str]) -> None:
     url = os.environ["WORKER_DATABASE_URL"]  # its own login, with few rights: db/0011_worker_role.sql
     client = await connect()
-    queues = [name for name in names if name != PRACTICE] or list(QUEUES.values())
+    queues = names or list(QUEUES.values())
     async with make_pool(url) as pool:
-        pace = float(os.environ.get("PRACTICE_PACE") or 1.5)
-        agent = PracticeAgent(pace) if PRACTICE in names else make_team(pool)
-        workers = [make_worker(client, pool, agent, queue) for queue in queues]
+        agent, beside = make_team(pool)
+        words = Words(pool)
+        workers = [make_worker(client, pool, agent, words, queue) for queue in queues]
         logging.info("ready: %s", ", ".join(queues))
         dispatcher = Dispatcher(client, pool, url, QUEUES)
-        await asyncio.gather(dispatcher.run(), *(worker.run() for worker in workers))
+        await asyncio.gather(dispatcher.run(), words.run(), *beside, *(worker.run() for worker in workers))
 
 
 def run(coroutine) -> None:
@@ -111,6 +111,6 @@ def run(coroutine) -> None:
 if __name__ == "__main__":
     load_dotenv(Path(__file__).resolve().parent / "../../.env")  # in Docker there is none
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s: %(message)s", datefmt="%H:%M:%S")
-    if unknown := set(sys.argv[1:]) - set(AT_ONCE) - {PRACTICE}:
+    if unknown := set(sys.argv[1:]) - set(AT_ONCE):
         sys.exit(f"no such queue: {', '.join(unknown)}")
     run(main(sys.argv[1:]))

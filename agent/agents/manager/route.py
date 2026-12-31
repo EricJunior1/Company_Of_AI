@@ -7,6 +7,7 @@ not sure.
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Awaitable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -34,7 +35,7 @@ QUESTIONS = [
     choice("way", "How should the manager handle what the founder just said? Look at everything that is asked, not only the first part.", WAYS),
     choice("changes", "How many things in apps have to be created, changed or sent to do everything the founder says?", {
         "none": "Nothing is created, changed or sent. It is talk, a question, or a look at how things are.",
-        "one": "Exactly one thing: one draft, one email, one row, one label, one page.",
+        "one": "Exactly one thing: one draft, one email, one row, one label, one page, one document.",
         "several": "More than one thing: several drafts, rows or emails, one for each or every person, a list of things, or two places that must match.",
     }),
     choice("size", "How much must be looked up before the founder has the answer?", {
@@ -64,20 +65,23 @@ class Way:
     facts: str = ""  # what the decision was made of, for the tests
 
 
-async def route(brain: Brain, at: Caller, run: Run) -> Way:
-    """One big question, and a few small ones about facts. Where the big one is unsure, the facts decide."""
-    here = usable(run.linked)
-    questions = [*QUESTIONS, *map(needs, here)]
+async def route(brain: Brain, at: Caller, run: Run, linked: Awaitable[Mapping[str, str] | None] | None = None) -> Way:
+    """One big question, and a few small ones about facts. Where the big one is unsure, the facts decide.
+    linked: the apps, still being looked up. It is asked about every app we have tools for, so nobody has to wait for that."""
+    questions = [*QUESTIONS, *map(needs, GOOD_FOR)]
     alone = {"founder says": run.task, "earlier in this chat": [], "whiteboard": run.board}
     if run.chat:
         # Earlier talk pulls the decision towards itself. So it is asked twice at the same time, and the chat only
         # counts for words like "send it to him"
         inside = alone | {"earlier in this chat": run.chat[-6:]}
         found, in_chat = await asyncio.gather(brain.judge(at, alone, [*questions, NEEDS_CHAT]), brain.judge(at, inside, questions))
-        if (found["needs_chat"] or 0.0) >= 0.5:
+        alone_is = found["way"] or Choice("unclear")
+        # "In detail tell me" makes no sense alone, and all the sense in the world after an answer
+        if (found["needs_chat"] or 0.0) >= 0.5 or (found["vague"] or 0.0) >= 0.5 or alone_is.value == "unclear":
             found = in_chat
     else:
         found = await brain.judge(at, alone, questions)
+    here = usable(await linked if linked else run.linked)
     way, changes, size = found["way"] or Choice("unclear"), found["changes"], found["size"]
     orders, vague = found["orders"] or 0.0, found["vague"] or 0.0
     chances = {app: found[app] or 0.0 for app in here}

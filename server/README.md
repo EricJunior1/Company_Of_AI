@@ -34,17 +34,15 @@ Run on http://localhost:8090 (the keys come from `.env`; without `POLICY_TOKEN` 
 docker compose up -d --build policy
 ```
 
-Test, with fake providers, so it is free. It needs a migrated test database, made once:
+Test, free and without a database:
 
 ```
-docker exec ai-company-db psql -U postgres -c "CREATE DATABASE ai_company_policy_test"
-$env:DATABASE_URL="postgresql://postgres:localdev@127.0.0.1:5434/ai_company_policy_test"; $env:APP_DATABASE_URL="postgresql://app_user:localapp@127.0.0.1:5434/ai_company_policy_test"; uv run db/migrate.py; Remove-Item Env:DATABASE_URL, Env:APP_DATABASE_URL
-docker run --rm -v "${PWD}:/repo" -v ai-company-cargo:/usr/local/cargo/registry -w /repo/server -e CARGO_TARGET_DIR=/repo/server/target-linux -e SQLX_OFFLINE=true -e TEST_DATABASE_URL=postgresql://postgres:localdev@host.docker.internal:5434/ai_company_policy_test -e APP_DATABASE_URL=postgresql://app_user:localapp@host.docker.internal:5434/ai_company_policy_test rust:1-bookworm cargo test -p policy
+docker run --rm -v "${PWD}:/repo" -v ai-company-cargo:/usr/local/cargo/registry -w /repo/server -e CARGO_TARGET_DIR=/repo/server/target-linux -e SQLX_OFFLINE=true rust:1-bookworm cargo test -p policy --lib
 ```
 
 (`SQLX_OFFLINE=true` because sqlx would otherwise pick up `DATABASE_URL` from `.env`, which a container can't reach.)
 
-To refresh `.sqlx/` for policy, use that last command without `SQLX_OFFLINE`, with `-e SQLX_OFFLINE_DIR=/repo/server/.sqlx -e DATABASE_URL=<the test database, as postgres>` and `cargo build -p policy` after touching `policy/src/lib.rs`.
+To refresh `.sqlx/` for policy, use that last command without `SQLX_OFFLINE`, with `-e SQLX_OFFLINE_DIR=/repo/server/.sqlx -e DATABASE_URL=<a migrated database, as postgres>` and `cargo build -p policy` after touching `policy/src/lib.rs`.
 
 ## Commands
 

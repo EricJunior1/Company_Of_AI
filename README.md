@@ -148,14 +148,14 @@ flowchart LR
 Three ideas shape the design:
 
 - **One runtime, many roles.** A Researcher and a Manager run the same code. A role is a config, not a new program.
-- **Your company's data stays yours.** Every company table is protected by row-level security in Postgres, and [tests](agent/agents/test/test_db_isolation.py) try to break it.
+- **Your company's data stays yours.** Every company table is protected by row-level security in Postgres.
 - **Agents ask first.** Anything external or hard to undo will wait for your approval.
 
 | Folder | What |
 |---|---|
 | [`client/`](client/) | Next.js web app, 3D office |
 | [`server/`](server/) | Rust gateway, policy server and sandbox controller |
-| [`agent/agents/`](agent/agents/) | The tools agents can use, and tests |
+| [`agent/agents/`](agent/agents/) | The agents and the tools they can use |
 | [`agent/memory/`](agent/memory/) | Memory shared by all agents |
 | [`agent/voice/`](agent/voice/) | Speech to text, name invocation, text to speech (experiments) |
 | [`shared/`](shared/) | Contracts shared by all languages |

@@ -1,9 +1,10 @@
 // Server only. One database connection per web server hears every change (NOTIFY in db/0010_runs.sql and 0017_whiteboard.sql) and tells
-// the open panels of that company. Only ids come in here: each panel reads the rows as its own tenant.
+// the open panels of that company. For rows only ids come in here: each panel reads them as its own tenant. The words a
+// model is writing come as they are (infra/workers/live.py), so a panel must check that the run is one it may see.
 import { Client } from "pg";
+import type { Words } from "./types";
 
 export type Change = {
-  tenant: string;
   run: string;
   /** set when the run itself changed */
   agent?: string;
@@ -15,6 +16,7 @@ export type Change = {
 type Listener = {
   tenant: string;
   onChange?: (change: Change) => void;
+  onWords?: (words: Words) => void;
   /** a card on the whiteboard was added or changed */
   onCard?: () => void;
   /** We were deaf for a moment: read everything again. */
@@ -44,16 +46,17 @@ async function connect() {
   client.on("error", again);
   client.on("end", again);
   client.on("notification", ({ channel, payload }) => {
-    const change: Change = JSON.parse(payload ?? "{}");
+    const { tenant, ...news } = JSON.parse(payload ?? "{}");
     for (const listener of hub.listeners) {
-      if (listener.tenant !== change.tenant) continue;
+      if (listener.tenant !== tenant) continue;
       if (channel === "board") listener.onCard?.();
-      else listener.onChange?.(change);
+      else if (channel === "words") listener.onWords?.(news);
+      else listener.onChange?.(news);
     }
   });
   try {
     await client.connect();
-    await client.query("LISTEN activity; LISTEN board");
+    await client.query("LISTEN activity; LISTEN board; LISTEN words");
   } catch (error) {
     lost = true; // whoever asked hears about it, and the browser tries again
     client.end().catch(() => {});

@@ -16,7 +16,7 @@ from psycopg.types.json import Jsonb
 
 from database import Connection, Pool, as_tenant
 
-CHAT, CHAT_TEXT = 10, 800  # messages, and characters of each
+CHAT, CHAT_TEXT = 10, 2_000  # messages, and characters of each
 COMPANY = 4_000  # characters
 BOARD = 30  # cards
 

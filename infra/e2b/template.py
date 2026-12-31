@@ -1,6 +1,6 @@
 """Build the agent computer template on E2B: desktop + Playwright + Chromium + our browser scripts.
 
-    cd agent/agents/test && uv run python ../../../infra/e2b/template.py        # needs E2B_API_KEY in .env
+    uv run --no-project --with e2b --with python-dotenv infra/e2b/template.py        # needs E2B_API_KEY in .env
 
 Why: E2B's default desktop template is 8 vCPU / 8 GiB (~$0.53/h) and every run spent ~10 s
 installing Chromium. This one is 2 vCPU / 2 GiB with everything preinstalled.

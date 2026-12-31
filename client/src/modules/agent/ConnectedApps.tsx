@@ -1,6 +1,6 @@
 // The apps of the company in an agent's panel, three in a row. An app is connected once for everyone; a card opens
 // which of its tools this agent has.
-import { Pencil, Plug, RotateCw } from "lucide-react";
+import { Pencil, Plug, Plus, RotateCw } from "lucide-react";
 import Image from "next/image";
 import { useCallback, useEffect, useState } from "react";
 import { APPS, type App, logoOf } from "@/modules/connections/apps";
@@ -102,6 +102,17 @@ export function ConnectedApps({ agent }: { agent: AgentLook }) {
               </button>
             </li>
           ))}
+          <li>
+            <button
+              type="button"
+              aria-haspopup="dialog"
+              onClick={() => setOpen(true)}
+              className={`flex h-full min-h-28 w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-md border border-dashed border-neutral-300 p-3 text-center text-[13px] text-neutral-600 transition-colors hover:border-neutral-900 hover:text-neutral-900 ${ring}`}
+            >
+              <Plus className="size-5" aria-hidden="true" />
+              Connect more apps
+            </button>
+          </li>
         </ul>
       ) : (
         <button

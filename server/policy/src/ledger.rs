@@ -114,7 +114,7 @@ fn proof(data: &Value) -> Map<String, Value> {
     };
     keep("message_id", inside.get("message").and_then(|m| m.get("id")));
     keep("thread_id", inside.get("message").and_then(|m| m.get("threadId")));
-    for (name, key) in [("id", "id"), ("thread_id", "threadId"), ("message_id", "message_id"), ("url", "url")] {
+    for (name, key) in [("id", "id"), ("thread_id", "threadId"), ("message_id", "message_id"), ("url", "url"), ("id", "document_id"), ("id", "documentId"), ("url", "display_url")] {
         keep(name, inside.get(key));
     }
     found

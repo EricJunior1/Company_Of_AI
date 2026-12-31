@@ -11,6 +11,8 @@ from datetime import UTC, datetime
 from typing import Any, Protocol
 from uuid import UUID
 
+from .live import SILENT, Live
+
 
 @dataclass(frozen=True)
 class ToolCall:
@@ -23,12 +25,13 @@ class ToolCall:
 class Decision:
     """What the agent wants next: tools (they run at the same time) or, without any, its final answer."""
 
-    summary: str  # one short line for the side panel. Never the model's raw reasoning
+    summary: str  # one short line for the side panel. The reasoning goes to `live`
     tools: list[ToolCall] = field(default_factory=list)
     answer: str = ""
     notes: dict[str, Any] = field(default_factory=dict)  # comes back in PastStep.input of this decision
     tokens_in: int = 0
     tokens_out: int = 0
+    tokens_thinking: int = 0  # part of tokens_out
     usd: float = 0.0
 
 
@@ -86,8 +89,8 @@ class MayNotGoOn(Exception):
 
 
 class Agent(Protocol):
-    async def decide(self, run: Run) -> Decision:
-        """Every model call in here goes through agent_runtime.shared.brain, which asks policy first. Raise MayNotGoOn when it
+    async def decide(self, run: Run, live: Live = SILENT) -> Decision:
+        """live: shows the founder the thoughts and words while they come. Every model call in here goes through agent_runtime.shared.brain, which asks policy first. Raise MayNotGoOn when it
         says no: trying again would not help."""
 
     async def use(self, run: Run, tool: str, input: dict[str, Any], at: Place) -> ToolResult:

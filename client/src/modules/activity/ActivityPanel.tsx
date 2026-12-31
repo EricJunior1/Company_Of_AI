@@ -55,7 +55,7 @@ export default function ActivityPanel() {
       id="activity"
       aria-label="Activity"
       inert={!open}
-      className={`absolute inset-y-0 right-0 z-15 flex w-96 flex-col border-l border-neutral-300 bg-white transition-[translate,visibility] duration-300 ease-[cubic-bezier(0.3,0.8,0.3,1)] motion-reduce:transition-none ${open ? "shadow-[-12px_0_40px_rgba(0,0,0,0.08)]" : "invisible translate-x-full"}`}
+      className={`absolute inset-y-0 right-0 z-15 flex w-122.5 max-w-full flex-col border-l border-neutral-300 bg-white transition-[translate,visibility] duration-300 ease-[cubic-bezier(0.3,0.8,0.3,1)] motion-reduce:transition-none ${open ? "shadow-[-12px_0_40px_rgba(0,0,0,0.08)]" : "invisible translate-x-full"}`}
     >
       {(open || filled) && <Content />}
     </aside>
@@ -103,6 +103,19 @@ function Content() {
     reload();
   };
 
+  const deleteChat = async (id: string) => {
+    const res = await fetch(`/api/sessions/${id}`, { method: "DELETE" }).catch(
+      () => null,
+    );
+    if (res?.status === 409)
+      return toast.error(
+        `${who.name} is still working in it. Stop that first.`,
+      );
+    if (!res?.ok) return toast.error("Couldn't delete the chat. Try again.");
+    if (id === session) look(agent); // it was on screen
+    reload();
+  };
+
   return (
     <>
       <header className="flex h-14 shrink-0 items-center justify-between pr-5 pl-4">
@@ -139,6 +152,7 @@ function Content() {
             onChange={(id) =>
               look(agent, sessions.find((s) => s.id === id)?.open ? null : id)
             }
+            onDelete={deleteChat}
           />
           {!who.laidOff && (
             <button

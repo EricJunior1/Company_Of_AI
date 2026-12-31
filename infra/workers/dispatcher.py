@@ -83,6 +83,7 @@ class Dispatcher:
                 id=workflow_id(row["id"]),
                 task_queue=self.queues[row["kind"]],
                 id_reuse_policy=WorkflowIDReusePolicy.REJECT_DUPLICATE,
+                request_eager_start=True,  # the worker in this process may begin at once, without asking Temporal for work first
             )
         except WorkflowAlreadyStartedError:
             pass  # we crashed before we could note it

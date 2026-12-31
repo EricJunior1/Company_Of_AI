@@ -35,9 +35,13 @@ Thumbs.db
 # 3D source files (keep exported .glb only)
 *.blend1
 
-# test outputs (audio)
-agent/voice/tests/out/
-agent/voice/tests/models/
+# tests, benchmarks and experiments: kept on the maintainer's machine
+test/
+tests/
+test_*.py
+*.test.ts
+*.test.tsx
+server/policy/examples/
 
 # Blender source textures (downloaded by infra/blender/fetch_textures.py)
 infra/blender/textures/
@@ -45,5 +49,3 @@ infra/blender/*.blend
 infra/blender/*.blend1
 infra/blender/last_bake.log
 
-# local WebRTC server + VAD model (downloaded by preview/setup.py)
-agent/voice/tests/preview/bin/

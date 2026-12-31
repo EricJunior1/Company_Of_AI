@@ -1,8 +1,15 @@
 // One agent's work, live. The browser connects again by itself after a lost connection.
 import { useCallback, useEffect, useState } from "react";
 import type { AgentId } from "@/modules/office/agents";
-import { EMPTY, fromSnapshot, type Story, withRun, withStep } from "./story";
-import { AtWork, Run, type Session, Snapshot, Step } from "./types";
+import {
+  EMPTY,
+  fromSnapshot,
+  type Story,
+  withRun,
+  withStep,
+  withWords,
+} from "./story";
+import { AtWork, Run, type Session, Snapshot, Step, Words } from "./types";
 
 type Activity = {
   /** false until the first snapshot is here */
@@ -54,6 +61,9 @@ export function useActivity(agent: AgentId, session: string | null) {
     );
     hear("step", (data) =>
       change(({ story }) => ({ story: withStep(story, Step.parse(data)) })),
+    );
+    hear("words", (data) =>
+      change(({ story }) => ({ story: withWords(story, Words.parse(data)) })),
     );
     hear("agents", (data) => change(() => ({ atWork: AtWork.parse(data) })));
     events.onerror = () => {

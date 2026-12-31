@@ -13,6 +13,7 @@ from pathlib import Path
 from langchain_core.tools import BaseTool
 
 from .gmail import gmail_tools
+from .googledocs import googledocs_tools
 from .notion import notion_tools
 from .policy import Caller, Policy
 from .search import web_tools
@@ -23,6 +24,7 @@ LIST = Path(__file__).resolve().parents[4] / "shared" / "tools.json"
 GOOD_FOR = {
     "gmail": "emails people wrote to us, drafts, labels, invoices, and the email addresses of people",
     "notion": "the company's own boards and lists of leads, customers, tasks and research, and pages with plans and notes",
+    "googledocs": "the company's written documents: specs, reports, proposals, contracts and meeting notes, and who can open them",
     "web": "the public web: weather, news, prices, other companies, papers, places",
 }
 
@@ -55,5 +57,5 @@ def tools_for(policy: Policy, caller: Caller, role: str, apps: Mapping[str, Coll
     names = names_for(role, apps)
     return [
         *web_tools(policy, caller, names),
-        *(t for t in [*gmail_tools(policy, caller), *notion_tools(policy, caller)] if t.name in names),
+        *(t for make in (gmail_tools, notion_tools, googledocs_tools) for t in make(policy, caller) if t.name in names),
     ]

@@ -14,12 +14,25 @@ import sys
 from pathlib import Path
 from uuid import uuid4
 
+import psycopg
 from dotenv import load_dotenv
 
 from database import as_tenant, make_pool
-from practice import owner
 
 SECONDS = 180
+
+
+async def owner() -> tuple[str, str]:
+    """The company and the person of the newest login."""
+    async with await psycopg.AsyncConnection.connect(os.environ["AUTH_DATABASE_URL"]) as db:
+        found = await db.execute(
+            """SELECT "tenantId"::text, "memberId"::text FROM auth."user"
+                ORDER BY "isOwner" DESC, "createdAt" DESC LIMIT 1"""
+        )
+        row = await found.fetchone()
+    if not row:
+        sys.exit("Open the app and log in once, then there is a company to work for.")
+    return row[0], row[1]
 
 
 async def ask(text: str) -> None:

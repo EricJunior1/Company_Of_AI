@@ -35,7 +35,7 @@ export function LiveBadge() {
   // z-14: over the header, under the side panel and dialogs. It moves aside when the panel is open
   return (
     <div
-      className={`pointer-events-none absolute top-0 left-0 z-14 flex justify-center transition-[right] duration-300 motion-reduce:transition-none ${open ? "right-96" : "right-0"}`}
+      className={`pointer-events-none absolute top-0 left-0 z-14 flex justify-center transition-[right] duration-300 motion-reduce:transition-none ${open ? "right-122.5" : "right-0"}`}
     >
       {shown && who && lines && (
         <output

@@ -10,6 +10,7 @@ import {
   type View,
 } from "@/modules/activity/server";
 import { type EventStream, eventStream } from "@/modules/activity/sse";
+import type { Words } from "@/modules/activity/types";
 import { owner } from "@/modules/auth/session";
 import { AGENTS } from "@/modules/office/agents";
 
@@ -36,6 +37,7 @@ async function follow(view: View, { send, close }: EventStream) {
   let readAll = false;
   let timer: NodeJS.Timeout | undefined;
   const runs = new Set<string>();
+  const shown = new Set<string>(); // the runs this panel may see. Words of any other run are not for it
   const steps = new Map<string, StepKey>();
 
   const readSoon = () => {
@@ -50,13 +52,18 @@ async function follow(view: View, { send, close }: EventStream) {
         readAll = false;
         runs.clear();
         steps.clear();
-        send("snapshot", await loadSnapshot(view));
+        const all = await loadSnapshot(view);
+        for (const run of all.runs) shown.add(run.id);
+        send("snapshot", all);
       } else {
         const [ids, keys] = [[...runs], [...steps.values()]];
         runs.clear();
         steps.clear();
         const changed = await loadChanges(view, ids, keys);
-        for (const run of changed.runs) send("run", run);
+        for (const run of changed.runs) {
+          shown.add(run.id);
+          send("run", run);
+        }
         for (const step of changed.steps) send("step", step);
         if (changed.agents) send("agents", changed.agents);
       }
@@ -72,6 +79,10 @@ async function follow(view: View, { send, close }: EventStream) {
     else steps.set(`${run}:${turn}:${place}`, { run, turn, place });
     readSoon();
   };
+  // At once, without reading anything: this is what makes an answer appear word by word
+  const onWords = (words: Words) => {
+    if (open && shown.has(words.run)) send("words", words);
+  };
   const onGap = () => {
     readAll = true;
     readSoon();
@@ -81,6 +92,7 @@ async function follow(view: View, { send, close }: EventStream) {
   const stopListening = await onChanges({
     tenant: view.tenantId,
     onChange,
+    onWords,
     onGap,
   });
   readAll = true;

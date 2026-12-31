@@ -47,6 +47,8 @@ class App:
         """For tools that change something. The answer starts with DONE only when the app said so."""
         data = await self.ask(tool, args, call_id)
         ids = {k: data[k] for k in ("id", "message_id", "thread_id", "threadId", "url") if isinstance(data.get(k), str)}
+        if document := data.get("document_id") or data.get("documentId"):  # Google Docs
+            ids = {"id": document, "url": data.get("display_url") or data.get("document_url")} | ids
         message = data.get("message")
         if isinstance(message, dict):  # a draft: its email is inside
             ids |= {"message_id": message.get("id"), "thread_id": message.get("threadId")}

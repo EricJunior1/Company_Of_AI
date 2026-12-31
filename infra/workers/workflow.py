@@ -36,7 +36,7 @@ class RunWorkflow:
     @workflow.run
     async def run(self, ref: RunRef, turn: int = 1) -> None:
         try:
-            if turn == 1 and not await workflow.execute_activity_method(Steps.begin, ref, **QUICK):
+            if turn == 1 and not await self.begin(ref):
                 return
             end = await self.work(ref, turn)
         except (asyncio.CancelledError, ActivityError) as error:
@@ -47,6 +47,13 @@ class RunWorkflow:
             else:
                 end = End(ref, "failed", "A step failed too many times. The worker's log says why.")
         await workflow.execute_activity_method(Steps.finish, end, **QUICK)
+
+    async def begin(self, ref: RunRef) -> bool:
+        """A local activity: it only writes one row, so it runs in this process and saves two trips to Temporal while the
+        founder is waiting. `patched`: runs that started before this change replay the old way."""
+        if workflow.patched("begin-here"):
+            return await workflow.execute_local_activity_method(Steps.begin, ref, **QUICK)
+        return await workflow.execute_activity_method(Steps.begin, ref, **QUICK)
 
     async def work(self, ref: RunRef, turn: int) -> End:
         while turn <= MAX_TURNS:
