@@ -29,6 +29,14 @@ STATES = {
     "failed": "FAILED",
     "stopped": "was stopped",
 }
+CARD_STATES = {
+    "ready": "waiting, nobody has started",
+    "in_progress": "in progress",
+    "checking": "being checked",
+    "delivering": "being handed in",
+    "done": "done",
+    "needs_approval": "waits for the user's yes",
+}
 SHOWN = 5
 LOOK_AGAIN_S = 5  # Postgres wakes us at once; this is for when that message got lost
 TOGETHER_S = 0.1  # changes this close to each other are read in one go
@@ -63,6 +71,18 @@ class Job:
         if self.status in ENDED:
             parts.append(f"{'why it failed' if self.status == 'failed' else 'what came out'}: {self.result[:2500] or 'nothing'}")
         return " | ".join(parts)
+
+
+def card_line(card: dict[str, Any]) -> str:
+    parts = [CARD_STATES.get(card["status"], card["status"])]
+    if card["why"]:
+        parts.append(f"reason: {card['why'][:300]}")
+    if card["checked"]:
+        parts.append(f"{card['checked']} of {card['points']} points finished")
+    parts.append(f"done by {card['owner']}" if card["owner"] else f"fits {card['role']}, nobody has it yet")
+    if card["deadline"]:
+        parts.append(f"{'LATE, was due' if card['late'] else 'due'} {card['deadline'].astimezone():%A %d %B, %H:%M}")
+    return f'- "{card["title"]}": {"; ".join(parts)}'
 
 
 class Desk:
@@ -101,6 +121,19 @@ class Desk:
         except psycopg.Error as error:
             log.error("work was not saved: %s", error)
             self.problems.append(SORRY)
+
+    async def whiteboard(self) -> str:
+        """Every task of the company, as it is on the board right now."""
+        try:
+            cards = await self.chat.cards()
+        except psycopg.Error as error:
+            log.error("the whiteboard was not read: %s", error)
+            return "It could not be read just now."
+        if not cards:
+            return "It is empty: there are no tasks."
+        done, late = sum(card["status"] == "done" for card in cards), sum(card["late"] for card in cards)
+        # counted here, because models count badly
+        return "\n".join([f"Tasks: {len(cards)}. Done: {done}. Not done: {len(cards) - done}. Late: {late}.", *map(card_line, cards)])
 
     async def stop(self) -> None:
         """Everything of this chat that is still going, also what waits for a yes."""

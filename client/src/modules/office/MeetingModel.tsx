@@ -5,10 +5,11 @@
 // coordinates as the Blender layout.
 import { useGLTF } from "@react-three/drei";
 import type { ThreeEvent } from "@react-three/fiber";
-import { Suspense, useCallback, useMemo, useRef, useState } from "react";
+import { Suspense, useMemo, useRef, useState } from "react";
 import type { Group } from "three";
 import type { AgentId, AgentLook } from "./agents";
 import { useBakedMeshes, useCutaway, useHoverTint } from "./baked";
+import { useHover } from "./hover";
 import { Label } from "./Label";
 import { MeetingButton } from "./MeetingButton";
 import { MeetingTeam } from "./MeetingTeam";
@@ -52,6 +53,8 @@ const OBJECTS: Record<
 const LEFT_ONLY = ["wall_left", "obj_agenda"]; // the agenda board hangs on the left wall
 const RIGHT_ONLY = ["wall_right"];
 
+const idOf = (name: string) => OBJECTS[name]?.id;
+
 export function MeetingModel({
   onSelect,
   team,
@@ -67,13 +70,10 @@ export function MeetingModel({
   >("none");
   const { scene } = useGLTF(URL);
   const meshes = useBakedMeshes(scene);
-  const [hot, setHot] = useState<string | null>(null);
-  const idOfName = useCallback((name: string) => OBJECTS[name]?.id, []);
+  const { hot, events, leave } = useHover(idOf);
   const agendaRef = useRef<Group>(null);
   useCutaway(meshes, LEFT_ONLY, RIGHT_ONLY, [agendaRef]); // agenda text belongs to the left wall
-  useHoverTint(meshes, idOfName, hot);
-  const idOf = (e: ThreeEvent<PointerEvent | MouseEvent>) =>
-    OBJECTS[e.object.name]?.id;
+  useHoverTint(meshes, idOf, hot);
 
   const slide = useMemo(() => canvasTexture(1280, 720, drawSlide), []);
   const agenda = useMemo(() => canvasTexture(900, 520, drawAgenda), []);
@@ -83,22 +83,12 @@ export function MeetingModel({
       {/* biome-ignore lint/a11y/noStaticElementInteractions: three.js object, not a DOM element */}
       <primitive
         object={scene}
-        onPointerOver={(e: ThreeEvent<PointerEvent>) => {
-          const id = idOf(e);
-          if (!id) return;
-          e.stopPropagation();
-          setHot(id);
-          document.body.style.cursor = "pointer";
-        }}
-        onPointerOut={(e: ThreeEvent<PointerEvent>) => {
-          if (!idOf(e)) return;
-          setHot(null);
-          document.body.style.cursor = "";
-        }}
+        {...events}
         onClick={(e: ThreeEvent<MouseEvent>) => {
-          const id = idOf(e);
+          const id = idOf(e.object.name);
           if (!id) return;
           e.stopPropagation();
+          leave();
           onSelect(id);
         }}
       />

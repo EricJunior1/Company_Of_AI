@@ -7,12 +7,13 @@
 // is drawn on top here, at the same coordinates as the Blender layout.
 import { RoundedBox, useGLTF } from "@react-three/drei";
 import { type ThreeEvent, useFrame, useThree } from "@react-three/fiber";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { type Group, type MeshBasicMaterial, PlaneGeometry } from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { useBoard } from "@/modules/board/store";
 import { useBakedMeshes, useCutaway } from "./baked";
 import { Clock } from "./Clock";
+import { useHover } from "./hover";
 import { Label } from "./Label";
 import {
   canvasTexture,
@@ -70,6 +71,8 @@ const OBJECTS: Record<
   },
 };
 
+const idOf = (name: string) => OBJECTS[name]?.id;
+
 export function OfficeModel({
   onSelect,
   labels = true,
@@ -78,7 +81,7 @@ export function OfficeModel({
   labels?: boolean;
 }) {
   const { scene } = useGLTF(URL);
-  const [hot, setHot] = useState<string | null>(null);
+  const { hot, events, leave } = useHover(idOf);
   const lockWiggle = useRef<() => void>(() => {});
 
   const meshes = useBakedMeshes(scene);
@@ -96,30 +99,17 @@ export function OfficeModel({
     }
   }, [hot, meshes]);
 
-  const idOf = (e: ThreeEvent<PointerEvent | MouseEvent>) =>
-    OBJECTS[e.object.name]?.id;
-
   return (
     <group>
       {/* biome-ignore lint/a11y/noStaticElementInteractions: three.js object, not a DOM element */}
       <primitive
         object={scene}
-        onPointerOver={(e: ThreeEvent<PointerEvent>) => {
-          const id = idOf(e);
-          if (!id) return;
-          e.stopPropagation();
-          setHot(id);
-          document.body.style.cursor = "pointer";
-        }}
-        onPointerOut={(e: ThreeEvent<PointerEvent>) => {
-          if (!idOf(e)) return;
-          setHot(null);
-          document.body.style.cursor = "";
-        }}
+        {...events}
         onClick={(e: ThreeEvent<MouseEvent>) => {
-          const id = idOf(e);
+          const id = idOf(e.object.name);
           if (!id) return;
           e.stopPropagation();
+          leave();
           if (id === "meeting") lockWiggle.current();
           onSelect(id);
         }}

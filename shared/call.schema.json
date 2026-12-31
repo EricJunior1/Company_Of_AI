@@ -40,17 +40,17 @@
       "properties": { "url": { "type": "string" }, "token": { "type": "string" } }
     },
     "FromPage": {
-      "description": "Once, when the browser is in the room and the microphone is on. `said`: what came right after the name (\"Hey ROX, check my mail\"), or empty",
+      "description": "ready: once, when the browser is in the room and the microphone is on. `said`: what came right after the name (\"Hey ROX, check my mail\"), or empty. looked: the answer to `look`, when the agent is back from the whiteboard, or at once when nobody can see it walk",
       "type": "object",
-      "required": ["type", "said"],
-      "properties": { "type": { "const": "ready" }, "said": { "type": "string", "maxLength": 2000 } }
+      "required": ["type"],
+      "properties": { "type": { "enum": ["ready", "looked"] }, "said": { "type": "string", "maxLength": 2000, "description": "Of ready" } }
     },
     "ToPage": {
-      "description": "speech, resume: you talk. text: your words so far. turn: you are done. noise: it was nothing. thinking, speaking, quiet: the agent. agent: a sentence it starts to say. latency: from your last word to its first sound",
+      "description": "speech, resume: you talk. text: your words so far. turn: you are done. noise: it was nothing. thinking, speaking, quiet: the agent. agent: a sentence it starts to say. look: it reads the whiteboard now, so it walks there; it tells what it saw after `looked`. latency: from your last word to its first sound",
       "type": "object",
       "required": ["type"],
       "properties": {
-        "type": { "enum": ["speech", "resume", "text", "turn", "noise", "thinking", "speaking", "agent", "quiet", "latency", "error"] },
+        "type": { "enum": ["speech", "resume", "text", "turn", "noise", "thinking", "speaking", "agent", "look", "quiet", "latency", "error"] },
         "text": { "type": "string" },
         "message": { "type": "string", "description": "Of an error" },
         "ms": { "type": "integer" }

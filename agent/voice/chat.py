@@ -57,6 +57,13 @@ SELECT r.id, r.task, r.status, r.result, r.created_at, r.ended_at,
  WHERE r.agent_id = %s AND c.user_id = %s AND r.kind = 'chat' AND r.idempotency_key NOT LIKE 'talk:%%'
    AND (r.ended_at IS NULL OR r.created_at >= %s)
  ORDER BY r.created_at LIMIT 30"""
+# The whiteboard of the whole company, the newest cards first
+CARDS = """
+SELECT c.title, c.status, c.status_reason AS why, c.for_role AS role, a.name AS owner, c.deadline,
+       coalesce(c.status <> 'done' AND c.deadline < now(), false) AS late, jsonb_array_length(c.done_when) AS points,
+       (SELECT count(*) FROM jsonb_array_elements(c.done_when) d WHERE d ->> 'done' = 'true') AS checked
+  FROM cards c LEFT JOIN agents a ON a.tenant_id = c.tenant_id AND a.id = c.owner_id
+ WHERE c.status <> 'cancelled' ORDER BY c.created_at DESC LIMIT 30"""
 STOP = """
 UPDATE runs SET stop_requested_at = coalesce(stop_requested_at, clock_timestamp())
  WHERE id = ANY(%s) AND agent_id = %s AND ended_at IS NULL"""
@@ -81,6 +88,10 @@ class Chat:
     async def work(self, since: datetime) -> list[dict[str, Any]]:
         async with self.db() as db:
             return await (await db.execute(WORK, (self.agent, self.user, since))).fetchall()
+
+    async def cards(self) -> list[dict[str, Any]]:
+        async with self.db() as db:
+            return await (await db.execute(CARDS)).fetchall()
 
     async def give(self, text: str) -> None:
         """The worker takes it from here (infra/workers/dispatcher.py)."""

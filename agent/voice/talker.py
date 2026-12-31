@@ -1,7 +1,8 @@
 """The voice of an agent: a small fast model that talks, so an answer comes in about a second.
 
-It never does work itself. What needs an app, the web, the whiteboard or a decision goes to the agent's real run, word for word as
-the person said it, and the same policies hold as for a written message. Its two tools only start and stop that.
+It never does work itself. What needs an app, the web or a decision goes to the agent's real run, word for word as
+the person said it, and the same policies hold as for a written message. Two of its tools only start and stop that.
+The third looks at the whiteboard: the one thing it reads itself.
 
 An answer is often prepared while the person may still go on, and then thrown away. So a tool call is only handed out here; the
 conversation carries it out once the person has really finished.
@@ -27,7 +28,7 @@ log = logging.getLogger("talker")
 MODEL = "sarvam-105b-conversations"
 MOST_TOKENS = 500
 Message = dict[str, Any]
-WORK, STOP = "do_it", "stop_it"
+WORK, STOP, LOOK = "do_it", "stop_it", "look_at_whiteboard"
 
 PROMPT = """You are {name}, the {role} in the user's company of AI agents. You are on a live voice call with the user. It is now {now}.
 
@@ -40,9 +41,11 @@ How you talk:
 
 What you do yourself: greetings, small talk, thinking along, explaining, lasting general knowledge, and questions about the work in the list below.
 
+The whiteboard, also called the taskboard, task board or board, has all tasks of the company. You can always look at it, with {look}. Call it for every question about tasks: which there are, what is done, late, stuck or left, who does what. Never say that you can't see it, and never tell what is on it before you looked.
+
 Everything else is work, and work only happens through {work}:
-- Anything about their company, team, tasks, whiteboard, emails, documents, calendar or other apps, also just looking something up.
-- Anything that has to be written, sent, changed, planned or handed to somebody.
+- Anything about their company, team, emails, documents, calendar or other apps, also just looking something up.
+- Anything that has to be written, sent, changed, planned or handed to somebody, also a new task for the whiteboard.
 - Facts that can have changed, such as news, prices, people, companies or dates. What you remember about the world is old.
 Call {work} right away and do not ask first: it gets their exact words, asks for what is missing, and nothing leaves the company without their yes. Words alone start nothing, so never say you are doing something without calling it.
 If they change their mind about running work, call {work} too. If they want it to stop, call {stop}.
@@ -78,7 +81,12 @@ def tool(name: str, description: str) -> dict[str, Any]:
 
 
 TOOLS = [
-    tool(WORK, "Start the real work on what the user just said. It gets their exact words and this whole conversation."),
+    tool(
+        WORK,
+        "Start the real work on what the user just said. It gets their exact words and this whole conversation. "
+        "Not for a question about the whiteboard or the tasks.",
+    ),
+    tool(LOOK, "Look at the whiteboard (taskboard) to answer a question about the tasks: which there are, what is done, late or stuck."),
     tool(STOP, "Stop all work in the list, because the user no longer wants it."),
 ]
 
@@ -142,6 +150,7 @@ class Talker:
             extra=now.extra,
             work=WORK,
             stop=STOP,
+            look=LOOK,
         )
 
 
@@ -153,8 +162,9 @@ def spoken_in(arguments: str) -> str:
 
 
 class Intent:
-    """Is this work? Sarvam Prism answers in about 0.2 s, before the talking model writes. Asked in Hindi or Punjabi, that model
-    often talks about the work instead of starting it. If Prism is sure, it has to use a tool. If Prism is slow or down, it decides alone."""
+    """Is this work, or a look at the whiteboard? Sarvam Prism answers in about 0.2 s, before the talking model writes. Asked in
+    Hindi or Punjabi, that model often talks about the work instead of starting it. If Prism is sure, it has to use a tool, and
+    picks which one. If Prism is slow or down, it decides alone."""
 
     URL = "https://api.sarvam.ai/v2/systemone"
     LONGEST_WAIT_S = 0.6

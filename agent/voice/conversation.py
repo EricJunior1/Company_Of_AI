@@ -7,6 +7,8 @@ Interrupting   Their voice pauses the agent at once. A cough or "haan" lets it g
 No silence     If nothing is ready 1 s after the last word, it says a short "hmm".
 Work           It starts only when the person has really finished speaking. While it goes on and nobody talks, the agent says every
                5 s what is happening. A result, a failure or something to accept is told as soon as it is quiet.
+The whiteboard It says "let me look", the agent in the office walks there, and it tells what it saw when the page says it is back.
+               The answer is prepared on the way.
 Saved          Work is a run like that of a written message. Everything else that was said is saved as it was heard (chat.py).
 The end        "Bye", 25 s of silence with no work going on, or 3 minutes without a word from the person.
 """
@@ -30,7 +32,7 @@ from desk import Desk
 from ears import Ears, sounds_unfinished
 from language import LanguageCheck
 from mouth import Line, Mouth, Sentence, Speaker
-from talker import STOP, WORK, Intent, Message, Moment, Talker
+from talker import LOOK, STOP, WORK, Intent, Message, Moment, Talker
 from tts import SarvamTTS
 from words import NAMES, clean, cut_sentences, is_goodbye, is_listening_noise, written_language
 
@@ -41,6 +43,7 @@ FIRST_WORD_LIMIT_S = 6
 UPDATE_EVERY_S = 5
 WRITING_S = 1  # writing and speaking an update takes about this long, so it starts earlier and is heard on time
 NEWS_AFTER_S = 0.6
+BACK_AFTER_S = 12  # from the whiteboard, if the page never says so
 SILENT_S, ALONE_S = 25, 180  # then the call ends
 REMEMBERED = 40  # messages
 HELLO = "Hey, I'm listening."
@@ -50,6 +53,12 @@ UPDATE = (
     NOTE
     + "It is quiet and work is going on. In one sentence under fourteen words, say what is happening right now: the step from the list. "
     'Do not greet, ask or promise. You just said: "{before}". Say it differently or say what is new.'
+)
+SEEN = (
+    NOTE
+    + "You walked to the whiteboard, read it, and are back with the user. Answer what they asked, from this only, in one to three short "
+    "sentences. If nothing fits, say so. Say titles naturally, never as a list. Do not say that you will look.\n"
+    'They asked: "{question}"\nThe whiteboard:\n{cards}'
 )
 HUMS = {"en-IN": "Hmm...", "hi-IN": "हम्म...", "pa-IN": "ਹੰਮ..."}
 TROUBLE = {
@@ -80,6 +89,16 @@ class Reply:
     is_update: bool = False
 
 
+@dataclass
+class Look:
+    """On the way to the whiteboard and back."""
+
+    answer: Reply
+    asked_at: datetime
+    back: asyncio.Event = field(default_factory=asyncio.Event)
+    task: asyncio.Task[None] | None = None
+
+
 class Conversation:
     def __init__(
         self,
@@ -105,6 +124,7 @@ class Conversation:
         self.greeted = self.leaving = False
         self.current: Reply | None = None
         self.early: Reply | None = None
+        self.looking: Look | None = None
         self.user_talking = False
         self.quiet_since = self.last_word = clock()
         self.last_update = ""
@@ -125,6 +145,7 @@ class Conversation:
             await self.mouth.run()
         finally:
             self._stop()
+            self._drop_look()
             following.cancel()
             for task in self.tasks - self.saves:
                 task.cancel()
@@ -143,6 +164,11 @@ class Conversation:
             reply.task = self._spawn(self._say(reply, HELLO))
             self.current = reply
             self.mouth.play(reply.line)
+
+    def looked(self) -> None:
+        """The agent in the office is back from the whiteboard."""
+        if self.looking:
+            self.looking.back.set()
 
     def on_ears(self, event: dict[str, Any]) -> None:
         match event["type"]:
@@ -178,12 +204,14 @@ class Conversation:
         self.early = None
 
     def _answer(self, text: str, voice_ended: float) -> None:
-        if is_listening_noise(text) and self.current and not self._just_asked(self.current.line):
+        busy = self.looking or (self.current and not self._just_asked(self.current.line))
+        if is_listening_noise(text) and busy:
             self._drop_early()
             self._carry_on()
             return
         cut_off = self._cut_off(self.current.line) if self.current else ""
         self._stop()
+        self._drop_look()
         if not self.early or self.early.question != text:
             self._drop_early()
             self.early = self._think(text, extra=cut_off)
@@ -207,12 +235,40 @@ class Conversation:
         elif WORK in reply.tools and reply.asked_at:
             reply.asked_at = None  # the run of the work saves these words
             self._save(self.desk.give(reply.question))
+        elif LOOK in reply.tools and reply.asked_at:
+            self.looking = Look(Reply(reply.question, asked_at=reply.asked_at), reply.asked_at)
+            reply.asked_at = None  # saved together with what it saw
+            self.looking.task = self._spawn(self._look(self.looking))
         reply.tools = []
+
+    async def _look(self, look: Look) -> None:
+        self.tell_page({"type": "look"})
+        cards = await self.desk.whiteboard()
+        note = SEEN.format(question=look.answer.question, cards=cards)
+        messages = [*self.messages, {"role": "user", "content": note}]
+        look.answer.task = self._spawn(self._write(look.answer, messages, may_act=False))
+        with contextlib.suppress(TimeoutError):
+            async with asyncio.timeout(BACK_AFTER_S):
+                await look.back.wait()
+        while self.current or self.early or self.user_talking:
+            await asyncio.sleep(0.05)
+        self.looking, self.current = None, look.answer
+        self.mouth.play(look.answer.line)
+
+    def _drop_look(self) -> None:
+        """They said something else on the way."""
+        look, self.looking = self.looking, None
+        if not look:
+            return
+        for task in (look.task, look.answer.task):
+            if task:
+                task.cancel()
+        self._save(self.chat.talked(look.answer.question, "", look.asked_at))
 
     async def _keep_informed(self) -> None:
         while True:
             await asyncio.sleep(0.2)
-            if self.current or self.early or self.user_talking:
+            if self.current or self.early or self.looking or self.user_talking:
                 self.quiet_since = self.clock()
                 continue
             now = self.clock()
@@ -348,8 +404,8 @@ class Conversation:
 
     def _ended(self) -> None:
         self._remember()
-        self.tell_page({"type": "quiet"})
-        if self.leaving:
+        self.tell_page({"type": "thinking" if self.looking else "quiet"})
+        if self.leaving and not self.looking:
             self.hang_up()
 
     def _stop(self) -> None:

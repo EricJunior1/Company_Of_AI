@@ -112,7 +112,9 @@ class Call:
             message = json.loads(packet.data)
         except ValueError:
             return
-        if isinstance(message, dict) and message.get("type") == "ready":
+        if isinstance(message, dict) and message.get("type") == "looked":
+            self.conversation.looked()
+        elif isinstance(message, dict) and message.get("type") == "ready":
             said = message.get("said")
             self.conversation.begin(said.strip()[:LONGEST_FIRST] if isinstance(said, str) else "")
 

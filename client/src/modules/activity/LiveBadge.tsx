@@ -1,13 +1,16 @@
 "use client";
 
-// The black badge hanging from the top while you talk to an agent: what it just did, and what it does now.
+// The black badge hanging from the top while you talk to an agent: what it just did, and what it does now. On a voice call
+// it says whose turn it is: listening, thinking, replying.
 // Only chat answers. Long background work stays in the side panel, until something in it needs your yes: then you can
 // accept or reject it right here.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useAgentSettings } from "@/modules/agent/useAgentSettings";
+import { useVoice } from "@/modules/voice/store";
 import { Answers } from "./ApprovalCard";
 import styles from "./activity.module.css";
 import { fieldsOf, waitingIn } from "./approval";
+import { callState } from "./callState";
 import { useActivityPanel } from "./store";
 import { isActive, liveLines } from "./story";
 import { useLive } from "./useLive";
@@ -15,34 +18,55 @@ import { useLive } from "./useLive";
 const READ_MS = 6000; // how long an answer stays
 
 export function LiveBadge() {
-  const live = useLive();
+  const run = useLive();
+  const call = useVoice((s) => s.call);
   const { open, openChat } = useActivityPanel();
   const { team } = useAgentSettings(); // with the names the user gave them
-  const [shown, setShown] = useState(live);
+  // On a call the written news waits, unless it needs your yes or it is all that happens
+  const atWork = run && isActive(run.run);
+  const needsYou = atWork && waitingIn(run.steps);
+  const live =
+    !call || needsYou || (atWork && call.mood === "quiet" && !call.looking)
+      ? run
+      : null;
+  const [shown, setShown] = useState(run);
+  const [talk, setTalk] = useState(call); // null: the badge is about `shown`
   const [visible, setVisible] = useState(false);
+  const heard = useRef<typeof run>(null); // came during a call, so it is no news after it
 
   // What it last said stays on the badge while it slides away
   useEffect(() => {
-    if (!live) return setVisible(false);
+    if (call && !live) {
+      setTalk(call);
+      heard.current = run;
+      return setVisible(true);
+    }
+    if (!live || (live === heard.current && !isActive(live.run)))
+      return setVisible(false);
+    setTalk(null);
     setShown(live);
     setVisible(true);
     if (isActive(live.run)) return;
     const hide = setTimeout(() => setVisible(false), READ_MS);
     return () => clearTimeout(hide);
-  }, [live]);
+  }, [run, live, call]);
 
-  const who = team.find((a) => a.id === shown?.agent);
-  const lines = shown && liveLines(shown.run, shown.steps);
-  const asks = shown && isActive(shown.run) && waitingIn(shown.steps);
+  const who = team.find((a) => a.id === (talk ?? shown)?.agent);
+  const state = talk && callState(talk);
+  const lines = state
+    ? { before: "On a call", now: state.text }
+    : shown && liveLines(shown.run, shown.steps);
+  const asks = !talk && shown && isActive(shown.run) && waitingIn(shown.steps);
   const approval = asks ? asks.approval : null;
-  const busy = shown ? isActive(shown.run) && !approval : false;
+  const busy =
+    state?.busy ?? (shown ? isActive(shown.run) && !approval : false);
 
   // z-14: over the header, under the side panel and dialogs. It moves aside when the panel is open
   return (
     <div
       className={`pointer-events-none absolute top-0 left-0 z-14 flex justify-center transition-[right] duration-300 motion-reduce:transition-none ${open ? "right-122.5" : "right-0"}`}
     >
-      {shown && who && lines && (
+      {who && lines && (
         <output
           aria-live="polite"
           inert={!visible}

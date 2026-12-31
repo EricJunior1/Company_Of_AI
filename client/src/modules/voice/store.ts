@@ -12,6 +12,8 @@ export type Call = {
   text: string;
   /** who talks right now; the agent in the office moves with it */
   mood: Mood;
+  /** it is on its way to the whiteboard and back */
+  looking: boolean;
 };
 
 type Voice = {
@@ -22,6 +24,8 @@ type Voice = {
   /** the mic of the message box is in use, and a browser listens to one thing at a time */
   dictating: boolean;
   call: Call | null;
+  /** the Manager is on screen, so he can walk to the whiteboard */
+  walks: boolean;
   /** who has to wave. `n` goes up with every call */
   wave: { id: AgentId; n: number } | null;
   setOn: (on: boolean) => void;
@@ -37,6 +41,7 @@ export const useVoice = create<Voice>((set) => ({
   on: false,
   dictating: false,
   call: null,
+  walks: false,
   wave: null,
   setOn: (on) => {
     localStorage.setItem(KEY, on ? "yes" : "no");

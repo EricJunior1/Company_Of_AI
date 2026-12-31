@@ -3,7 +3,7 @@
 import type { Room } from "livekit-client";
 import { toast } from "sonner";
 import { z } from "zod";
-import type { AgentId } from "@/modules/office/agents";
+import { type AgentId, MANAGER } from "@/modules/office/agents";
 import { type Call, useVoice } from "./store";
 
 const RoomKey = z.object({ url: z.string(), token: z.string() });
@@ -55,6 +55,7 @@ export async function startCall(agent: AgentId, rest: () => Promise<string>) {
       who: "agent",
       text: "",
       mood: "quiet",
+      looking: false,
     },
   }));
   const kit = await import("livekit-client"); // only who calls has to load it
@@ -94,17 +95,26 @@ export async function startCall(agent: AgentId, rest: () => Promise<string>) {
     if (room !== mine) return;
     if (mic?.audioTrack)
       ear = kit.createAudioAnalyser(mic.audioTrack, { fftSize: 1024 });
-    const ready = JSON.stringify({ type: "ready", said: said.slice(0, 2000) });
-    await mine.localParticipant.publishData(new TextEncoder().encode(ready), {
-      reliable: true,
-      topic: TOPIC,
-    });
+    await tell(mine, { type: "ready", said: said.slice(0, 2000) });
     change({ status: "on" });
   } catch (error) {
     if (room !== mine) return;
     over(mine);
     toast.error("The call didn't start.", { description: explain(error) });
   }
+}
+
+const tell = (to: Room, message: { type: string; said?: string }) =>
+  to.localParticipant.publishData(
+    new TextEncoder().encode(JSON.stringify(message)),
+    { reliable: true, topic: TOPIC },
+  );
+
+/** Back from the whiteboard: now the agent tells what it saw. */
+export function looked() {
+  if (!room || !useVoice.getState().call?.looking) return;
+  change({ looking: false });
+  tell(room, { type: "looked" }).catch(() => {}); // the agent doesn't wait for ever
 }
 
 function explain(error: unknown) {
@@ -125,6 +135,11 @@ function hear({ type, text = "", message }: z.infer<typeof News>) {
   else if (type === "thinking") change({ mood: "thinking" });
   else if (type === "speaking") change({ mood: "talking" });
   else if (type === "quiet") change({ mood: "quiet" });
+  else if (type === "look") {
+    change({ looking: true });
+    const { walks, call } = useVoice.getState();
+    if (!walks || call?.agent !== MANAGER) looked(); // nobody to watch
+  }
   // a cough, or "haan": if the agent goes on, "speaking" comes next
   if ((type === "noise" || type === "turn") && moodNow() === "listening")
     change({ mood: "quiet" });

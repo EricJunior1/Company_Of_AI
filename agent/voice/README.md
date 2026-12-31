@@ -37,6 +37,6 @@ Without Docker, from this folder: `uv run setup.py` once, then `uv run --env-fil
 | `call.py` | One call: joins the room, sound in, sound out, messages to the page |
 | `conversation.py` | Who talks when: early answers, interrupting, updates every 5 s, news |
 | `ears.py`, `vad.py`, `stt.py`, `language.py` | Is somebody talking, are they done, what did they say, in which language |
-| `talker.py` | The prompt of the talking model, its two tools (start work, stop work), and the quick check if something is work |
+| `talker.py` | The prompt of the talking model, its three tools (start work, stop work, look at the whiteboard), and the quick check if something is work |
 | `tts.py`, `mouth.py`, `words.py` | Text to sound, playing and pausing it, cutting text into sentences |
 | `chat.py`, `desk.py`, `agent.py` | The database: saves the talk, gives and stops work, follows it. Who is called |

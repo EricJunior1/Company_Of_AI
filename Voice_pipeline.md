@@ -71,7 +71,7 @@ You hear one person. The talker answers at once, says what the agent is doing ri
 
 - **It can't say that work is done when it is not.** It only knows a list that our code reads from the database: the running step, the result, the error.
 - **It can't accept for you.** "Yes, send it" said out loud accepts nothing. You press Accept on the screen, as always. See [Controle_plane.md](Controle_plane.md).
-- **It can't reach your apps.** It has two tools: start the work, and stop the work.
+- **It can't reach your apps.** It has three tools: start the work, stop the work, and look at the whiteboard. For the last one the Manager walks to the board, reads it, comes back and tells you.
 - **It can't be called by another website.** The voice server listens only on your own computer and refuses requests from web pages. Each call has a fresh key for one room.
 
 Everything said is saved in the agent's chat, next to your written messages.
