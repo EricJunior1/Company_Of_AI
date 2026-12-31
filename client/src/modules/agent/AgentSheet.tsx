@@ -1,11 +1,11 @@
 // The panel that slides in from the right when an agent is clicked: who they are, and what you can
 // change about them. Give it key={agent id}, so another agent starts with a fresh form.
 import { Check, Loader2, MessageCircle, Volume2, X } from "lucide-react";
-import Image from "next/image";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useActivityPanel } from "@/modules/activity/store";
 import type { AgentLook } from "@/modules/office/agents";
+import { Picture } from "@/modules/shell/Picture";
 import { OpenAILogo, RoleArt, WorkArt } from "./art";
 import { ConnectedApps } from "./ConnectedApps";
 import { Dropdown } from "./Dropdown";
@@ -76,15 +76,13 @@ export function AgentSheet({
     >
       <header className="mx-4 flex items-center gap-2 border-b border-neutral-300 py-3">
         <span
-          className="size-12 shrink-0 overflow-hidden rounded-full"
+          className="relative size-12 shrink-0 overflow-hidden rounded-full"
           style={{ backgroundColor: `${agent.color}38` }}
         >
-          <Image
+          <Picture
             src={`/agents/${agent.id}.webp`}
-            alt=""
             width={160}
             height={160}
-            unoptimized
             className="size-full object-contain"
           />
         </span>

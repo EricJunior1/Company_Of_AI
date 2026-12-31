@@ -149,7 +149,7 @@ Three ideas shape the design:
 
 - **One runtime, many roles.** A Researcher and a Manager run the same code. A role is a config, not a new program.
 - **Your company's data stays yours.** Every company table is protected by row-level security in Postgres.
-- **Agents ask first.** Anything external or hard to undo will wait for your approval.
+- **Agents ask first.** Anything external or hard to undo waits for your yes. You see the exact email or change, and accept or reject it.
 
 | Folder | What |
 |---|---|

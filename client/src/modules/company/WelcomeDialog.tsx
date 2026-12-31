@@ -2,11 +2,11 @@
 // and puts it in the Vault. Documents are read here in the browser; only their text goes to the server.
 import { Check, Minus, Upload } from "lucide-react";
 import dynamic from "next/dynamic";
-import Image from "next/image";
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { DocRow } from "@/modules/documents/DocRow";
 import { ACCEPT, MAX_FILES } from "@/modules/documents/limits";
 import { useDocuments } from "@/modules/documents/useDocuments";
+import { Picture } from "@/modules/shell/Picture";
 import { COMPANY_INFO, type VaultFile } from "@/modules/vault/files";
 import { Markdown } from "@/modules/vault/Markdown";
 import { useOfficeDialog } from "@/modules/vault/store";
@@ -135,15 +135,15 @@ export function WelcomeDialog({
       onKeyDown={(e) => e.key === "Escape" && e.stopPropagation()}
       className={`${css.card} m-auto max-h-[94vh] w-120 max-w-[calc(100%-2rem)] overflow-x-hidden overflow-y-auto rounded-[32px] p-0 text-neutral-900 shadow-[0_30px_90px_rgba(40,50,110,0.35)] backdrop:bg-[#dfe3f5]/30 backdrop:backdrop-blur-[2px]`}
     >
-      <Image
-        src="/welcome/meadow.webp"
-        alt=""
-        width={1252}
-        height={848}
-        unoptimized
-        preload
-        className={`${css.meadow} ${stage !== "form" ? css.low : docs.length ? css.small : ""}`}
-      />
+      <div className="relative">
+        <Picture
+          src="/welcome/meadow.webp"
+          width={1252}
+          height={848}
+          preload
+          className={`${css.meadow} ${stage !== "form" ? css.low : docs.length ? css.small : ""}`}
+        />
+      </div>
 
       <div className="relative -mt-6 px-7 pb-6">
         {stage === "form" && (

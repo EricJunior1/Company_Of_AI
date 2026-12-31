@@ -6,7 +6,7 @@ Three agents or thousands: each run is on its own. One can crash, wait or be sto
 | File | What it does |
 |---|---|
 | `worker.py` | Starts everything. Two queues: `interactive` for chat, `background` for the rest, so a reply never waits behind long work |
-| `dispatcher.py` | Sees new rows in `runs` and starts their workflow. Passes on Stop |
+| `dispatcher.py` | Sees new rows in `runs` and starts their workflow. Passes on Stop and the founder's Accept or Reject |
 | `workflow.py` | The loop of one run: decide, use tools, decide again, answer. Only ids, no data |
 | `steps.py` | What the loop does, saved in Postgres when it starts and when it ends |
 | `live.py` | Brings every word and thought of a model to the screen the moment it comes |
@@ -49,6 +49,15 @@ lost or doubled piece never shows as wrong text (`withWords` in `client/src/modu
 
 What stays of every step: the reasoning summary, the tools with what came back, tokens (and how many of them were thinking), the
 time to the first word and the time it took. OpenAI never gives out the reasoning itself, only a summary, and not for every thought.
+
+## Waiting for the founder
+
+Policy answers `needs_approval`, LangGraph's `interrupt` stops the tool in the middle, and `use_tool` returns how long it may
+wait. The step and the run are now `waiting`. The workflow sleeps: no worker is busy, for days if it has to, and a restart
+changes nothing. An answer in `approvals` wakes it (`decided`), and the same step runs again from its beginning with the same
+`call_id`. Policy then lets it through, or says why not, and the agent reads that like any other answer.
+
+The next chat message does not wait for it. That run is told what still waits, so nothing is asked twice.
 
 ## A step can run twice
 

@@ -6,6 +6,7 @@ import { Search, X } from "lucide-react";
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { AikyaMark } from "@/modules/brand/AikyaMark";
+import { Picture } from "@/modules/shell/Picture";
 import { AppRow } from "./AppRow";
 import { APPS, type App, logoOf } from "./apps";
 import { DialogToaster } from "./ConnectedToast";
@@ -43,13 +44,7 @@ export function ConnectionsDialog({ onClose }: { onClose: () => void }) {
       {/* a fixed height, so the dialog doesn't jump while searching */}
       <div className="flex h-[min(48.5rem,86vh)] flex-col">
         <div className="relative flex h-40 shrink-0 flex-col justify-center gap-3 overflow-hidden">
-          <Image
-            src="/backgrounds/lake.webp"
-            alt=""
-            fill
-            sizes="760px"
-            className="object-cover"
-          />
+          <Picture src="/backgrounds/lake.webp" fill className="object-cover" />
           <Marquee apps={APPS.slice(0, HALF)} />
           <Marquee apps={APPS.slice(HALF)} reverse />
           <button

@@ -3,6 +3,7 @@ import { Square } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import type { Teammate } from "@/modules/office/agents";
+import { waitedIn } from "./approval";
 import { Markdown } from "./Markdown";
 import { CopyButton, Thumbs } from "./ReplyActions";
 import { duration, isActive, textOf } from "./story";
@@ -58,7 +59,7 @@ export function RunStory({
 
       <Trace
         steps={steps}
-        label={workLabel(run, now)}
+        label={workLabel(run, now, waitedIn(steps, now))}
         startOpen={startOpen}
         now={now}
       />
@@ -87,12 +88,12 @@ export function RunStory({
 }
 
 /** "Working for 4 s", "Worked for 2 min 5 s", "Failed after 6 s" */
-function workLabel(run: Run, now: number) {
+function workLabel(run: Run, now: number, waited: number) {
   if (run.stopping && isActive(run)) return "Stopping";
   if (run.status === "waiting") return "Waiting for your yes";
   if (!run.startedAt)
     return isActive(run) ? "Waiting to start" : "Stopped before it started";
-  const took = duration((run.endedAt ?? now) - run.startedAt);
+  const took = duration((run.endedAt ?? now) - run.startedAt - waited);
   if (run.status === "failed") return `Failed after ${took}`;
   if (run.status === "stopped") return `Stopped after ${took}`;
   return `${isActive(run) ? "Working" : "Worked"} for ${took}`;

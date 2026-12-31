@@ -2,6 +2,7 @@ import { ArrowRight, X } from "lucide-react";
 import Image from "next/image";
 import { type ReactNode, useEffect, useRef } from "react";
 import { Dropdown } from "@/modules/agent/Dropdown";
+import { Picture } from "@/modules/shell/Picture";
 import {
   ITEMS,
   itemIn,
@@ -100,12 +101,10 @@ export function DecorDialog({
             name={name}
             onClick={() => place(slot.id, id)}
           >
-            <Image
+            <Picture
               src={pictureOf(slot.kind, id)}
-              alt=""
               width={320}
               height={320}
-              unoptimized
               className="size-full object-contain transition-transform duration-200 group-hover:scale-105 motion-reduce:transition-none"
             />
           </Choice>
@@ -159,7 +158,7 @@ const Choice = ({
           : "border-neutral-300 hover:border-neutral-400"
       }`}
     >
-      <span className="block aspect-square rounded-lg bg-neutral-100 p-1.5">
+      <span className="relative block aspect-square rounded-lg bg-neutral-100 p-1.5">
         {children}
       </span>
       <span className="block truncate py-1 text-xs font-medium text-neutral-900">

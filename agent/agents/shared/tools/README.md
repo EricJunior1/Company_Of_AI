@@ -16,6 +16,7 @@ reads it too and refuses anything else.
 
 A tool here never talks to the internet itself and never sees a key.
 
+A change on Ask me first waits for the founder (`../approval.py`): the tool does nothing for that, `App.ask` stops it.
 A change answers `DONE: …` only when the app said so, and `FAILED: …` with the reason otherwise. An agent can't tell
 them apart by guessing, so nothing else may start with these words. Every model call goes through `../brain.py`, which
 asks policy first.

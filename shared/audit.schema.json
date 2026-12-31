@@ -15,7 +15,7 @@
     },
     "FounderAction": {
       "description": "actor 'user:<id>'",
-      "enum": ["settings.changed", "agent.changed", "agent.laid_off", "agent.hired", "app.connected", "app.disconnected", "app.tools"]
+      "enum": ["settings.changed", "agent.changed", "agent.laid_off", "agent.hired", "app.connected", "app.disconnected", "app.tools", "approval.accepted", "approval.rejected"]
     },
     "FounderDetail": {
       "type": "object",
@@ -27,6 +27,10 @@
         "account": { "type": "string", "description": "app.connected: Composio's id of the account, so one login makes one row" },
         "on": { "type": "array", "items": { "type": "string" }, "description": "app.tools: switched on, names from shared/tools.json" },
         "off": { "type": "array", "items": { "type": "string" } },
+        "tool": { "type": "string", "description": "approval.*: what was accepted or rejected, with kind, run_id and call_id (its row in approvals)" },
+        "kind": { "type": "string" },
+        "run_id": { "type": "string", "format": "uuid" },
+        "call_id": { "type": "string", "format": "uuid" },
         "changes": {
           "type": "array",
           "description": "settings.changed and agent.changed. Without from and to, only that it changed",

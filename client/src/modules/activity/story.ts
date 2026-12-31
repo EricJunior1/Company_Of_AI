@@ -1,5 +1,6 @@
 // Puts the live changes into what is on screen. A change replaces what we had with the same id, so a change
 // that arrives twice, or after a new snapshot, does no harm.
+import { waitingIn } from "./approval.ts";
 import { kindOf } from "./stepKinds.ts";
 import type { Run, Snapshot, Step, Words } from "./types.ts";
 
@@ -112,7 +113,10 @@ export function liveLines(run: Run, steps: Step[]) {
   const asked = { before: run.task, now: "" };
   if (run.stopping) return { ...asked, now: "Stopping" };
   if (run.status === "waiting")
-    return { ...asked, now: "Waiting for your yes" };
+    return {
+      before: "Needs your yes",
+      now: waitingIn(steps)?.title ?? "Waiting for your yes",
+    };
   if (run.status === "queued") return { ...asked, now: "Sending" };
 
   const current = steps.findLast((s) => s.status === "running");

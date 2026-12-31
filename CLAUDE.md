@@ -45,7 +45,7 @@ Do not add new top-level folders or deep nesting without updating this table and
 1. **Tenant isolation:** every table has `tenant_id` with RLS (only exception: the `auth` schema, which holds logins and can be opened only by the `auth_user` role); every NATS/Valkey key and subject includes the tenant; every message type carries `tenant_id`.
 2. **No secrets in sandboxes or prompts.** Only `server/policy` unwraps tokens and injects them on the way out.
 3. **Every agent tool call goes through `server/policy`.** No direct calls from `agent/` to Gmail, the web or a sandbox.
-4. **External or irreversible actions need an approval** (send, submit, post, merge, spend, delete), unless the founder set that kind of action to Allow in Settings (decided 2026-12-30). Everything starts on Ask me. On Allow nobody is asked, and the audit log still shows it. Approvals store a payload hash.
+4. **External or irreversible actions need an approval** (send, submit, post, merge, spend, delete), unless the founder set that kind of action to Allow in Settings (decided 2026-12-30). Everything starts on Ask me. On Allow nobody is asked, and the audit log still shows it. Approvals store a payload hash. How: `Controle_plane.md` rule 16. Only the web app can accept, never the worker.
 5. **Every side effect has an idempotency key.** Temporal replays workflow code, and activities can retry.
 6. **Budgets are enforced before a step runs**, not reported after.
 7. **Contracts first:** change `shared/` schemas, regenerate types, then change code.
@@ -63,6 +63,7 @@ Do not add new top-level folders or deep nesting without updating this table and
 - Python: 3.12+, `uv` for deps, Pydantic models for every boundary, `ruff` + `mypy`.
 - TS: strict mode, Zustand for client state, zod for parsing server events.
 - UI colours (light pages): borders and dividers are always `border-neutral-300`, never lighter. The lightest text, icon or placeholder is `text-neutral-600`. The sidebar drawings (`shell/icons.tsx`) are the exception: dark grey outline (`#475569`), lighter grey lines inside.
+- Pictures in the app are small WebP files (logos of apps: SVG), shown with `shell/Picture.tsx`, which has the spinner. Nothing resizes them on the way.
 - SQL: plain numbered migrations in `db/`, never edit an applied migration.
 - Commit messages: imperative, scoped (`gateway: add ws replay`).
 - Temporal: workflow code is deterministic (no I/O, no `datetime.now()`, no random); all I/O lives in activities. Long-lived agent workflows use Continue-As-New.

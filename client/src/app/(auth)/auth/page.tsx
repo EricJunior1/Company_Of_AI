@@ -30,8 +30,6 @@ export default async function AuthPage({ searchParams }: PageProps<"/auth">) {
           preload
           fetchPriority="high"
           placeholder="blur"
-          quality={90}
-          sizes="(min-width: 1024px) max(100vw, 178vh), 178vw"
           className="object-cover object-right lg:object-[60%_50%]"
         />
       </div>

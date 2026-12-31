@@ -27,6 +27,7 @@ export const PAGE = 50;
 const BATCH = 500;
 
 const TYPE = `CASE WHEN l.actor NOT LIKE 'user:%' THEN CASE l.decision WHEN 'refused' THEN 'refused' ELSE 'work' END
+  WHEN l.action LIKE 'approval.%' THEN 'work'
   WHEN l.action LIKE 'app.%' THEN 'apps' WHEN l.action LIKE 'agent.%' THEN 'agents' ELSE 'settings' END`;
 
 // $1 the reader, $2 who, $3 since when

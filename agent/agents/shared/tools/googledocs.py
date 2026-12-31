@@ -44,6 +44,10 @@ def parts_of(content: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return parts
 
 
+def words_at(part: dict[str, Any]) -> str:
+    return part.get("text") or "\n".join(" | ".join(row) for row in part.get("rows") or [])
+
+
 def every_tab(tabs: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [t for tab in tabs for t in (tab, *every_tab(tab.get("childTabs") or []))]
 
@@ -219,6 +223,10 @@ def tables(app: App) -> list[BaseTool]:
 
 
 def deleting(app: App) -> list[BaseTool]:
+    async def tabs_now(document_id: str, call_id: str) -> list[dict[str, Any]]:
+        """What is there now, so that the founder sees what they say yes to."""
+        return outline_of(await app.ask("googledocs_outline", {"id": document_id, "includeTabsContent": True}, f"{call_id}:check"))
+
     @tool
     async def googledocs_delete_text(
         document_id: str, start: int, end: int, first_words: Annotated[str, Field(min_length=3)], tool_call_id: CallId,
@@ -226,29 +234,35 @@ def deleting(app: App) -> list[BaseTool]:
     ) -> str:  # fmt: skip
         """Delete whole paragraphs. start and end: from googledocs_outline. first_words: how the first of them begins.
         Nothing is deleted when something else is there now."""
-        data = await app.ask("googledocs_outline", {"id": document_id, "includeTabsContent": True}, f"{tool_call_id}:check")
-        tabs = outline_of(data)
+        tabs = await tabs_now(document_id, tool_call_id)
         tab = next((t for t in tabs if tab_id in (None, t["tab_id"])), {"parts": []})
         there = next((p.get("text", "") for p in tab["parts"] if p.get("start") == start), "")
         if not there.lower().startswith(first_words.strip().lower()[:80]):
             return f"FAILED: at {start} is {there!r} and not {first_words!r}, so nothing was deleted. Look up the place again."
+        about = "Will be deleted\n" + "\n".join(words_at(p) for p in tab["parts"] if start <= p.get("start", p.get("table_start")) < end)
         if tab["parts"][-1]["end"] == end:
             end -= 1  # Google never lets the last line break of a document go
         place = {"startIndex": start, "endIndex": end} | ({"tabId": tab_id} if tab_id else {})
-        return await app.do("googledocs_delete_text", {"document_id": document_id, "range": place}, tool_call_id, "the text is deleted")
+        return await app.do("googledocs_delete_text", {"document_id": document_id, "range": place}, tool_call_id, "the text is deleted", about)
 
     @tool
     async def googledocs_delete_table_row(
         document_id: str, table_start: int, row: Annotated[int, Field(ge=0)], tool_call_id: CallId, tab_id: str | None = None
     ) -> str:
         """Delete one row of a table. Rows count from 0. table_start: from googledocs_outline."""
+        tabs = [t for t in await tabs_now(document_id, tool_call_id) if tab_id in (None, t["tab_id"])][:1]
+        table = next((p["rows"] for t in tabs for p in t["parts"] if p.get("table_start") == table_start), [])
+        about = "Will be deleted\n" + " | ".join(table[row]) if row < len(table) else ""
         args = {"documentId": document_id, "tableCellLocation": cell(table_start, row, tab_id)}
-        return await app.do("googledocs_delete_table_row", args, tool_call_id, "the row is deleted")
+        return await app.do("googledocs_delete_table_row", args, tool_call_id, "the row is deleted", about)
 
     @tool
     async def googledocs_delete_tab(document_id: str, tab_id: str, tool_call_id: CallId) -> str:
         """Delete a tab with everything in it, also the tabs below it."""
-        return await app.do("googledocs_delete_tab", {"document_id": document_id, "tab_id": tab_id}, tool_call_id, "the tab is deleted")
+        tab = next((t for t in await tabs_now(document_id, tool_call_id) if t["tab_id"] == tab_id), None)
+        about = "\n".join([f"Will be deleted: the tab {tab['tab']}", *map(words_at, tab["parts"])]) if tab else ""
+        args = {"document_id": document_id, "tab_id": tab_id}
+        return await app.do("googledocs_delete_tab", args, tool_call_id, "the tab is deleted", about)
 
     return [googledocs_delete_text, googledocs_delete_table_row, googledocs_delete_tab]
 

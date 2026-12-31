@@ -28,6 +28,18 @@ export const Run = z.object({
   endedAt: time,
 });
 
+/** An action that needs, or needed, your yes. Saved for good in the trace. */
+export const Approval = z.object({
+  id: z.string(),
+  status: z.enum(["waiting", "accepted", "rejected", "expired", "cancelled"]),
+  /** exactly what goes to the app */
+  args: z.record(z.string(), z.unknown()),
+  /** what is behind the ids in it */
+  about: z.string(),
+  askedAt: z.number(),
+  decidedAt: time,
+});
+
 /** One line of a run: what the agent decided (place 0), or a tool it used. */
 export const Step = z.object({
   runId: z.string(),
@@ -36,7 +48,8 @@ export const Step = z.object({
   kind: z.enum(["progress", "tool"]),
   title: z.string(),
   tool: z.string().nullable(),
-  status: z.enum(["queued", "running", "done", "failed", "stopped"]),
+  status: z.enum(["queued", "running", "waiting", "done", "failed", "stopped"]),
+  approval: Approval.nullable(),
   input: z.unknown(),
   output: z.string().nullable(),
   links: z.array(z.object({ title: z.string(), url: z.string() })),
@@ -80,6 +93,7 @@ export const Live = z
 export type Live = z.infer<typeof Live>;
 export type Session = z.infer<typeof Session>;
 export type Run = z.infer<typeof Run>;
+export type Approval = z.infer<typeof Approval>;
 export type Step = z.infer<typeof Step>;
 export type Words = z.infer<typeof Words>;
 export type Snapshot = z.infer<typeof Snapshot>;

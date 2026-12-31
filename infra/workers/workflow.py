@@ -83,6 +83,6 @@ class RunWorkflow:
             if not seconds:
                 return
             try:
-                await workflow.wait_condition(lambda: self.decisions > seen, timeout=timedelta(seconds=seconds))
-            except asyncio.TimeoutError:
+                await workflow.wait_condition(lambda seen=seen: self.decisions > seen, timeout=timedelta(seconds=seconds))
+            except TimeoutError:
                 pass

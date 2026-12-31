@@ -16,6 +16,7 @@ import {
 import type { AgentLook } from "@/modules/office/agents";
 import { Switch } from "@/modules/settings/fields";
 import type { Mode } from "@/modules/settings/options";
+import { Picture } from "@/modules/shell/Picture";
 
 type Modes = Record<Exclude<ToolKind, "read">, Mode>;
 /** what GET /api/agents/tools answers */
@@ -90,11 +91,9 @@ export function ToolsDialog({
     >
       <div className="flex max-h-[88vh] flex-col">
         <header className="relative flex h-32 shrink-0 items-end justify-between gap-4 p-4">
-          <Image
+          <Picture
             src="/backgrounds/hills.webp"
-            alt=""
             fill
-            sizes="928px"
             className="object-cover"
           />
           <div className="relative flex min-w-0 items-center gap-3 rounded-xl bg-white py-2 pr-4 pl-2 shadow-md shadow-black/10">

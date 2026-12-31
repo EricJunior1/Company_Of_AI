@@ -1,6 +1,7 @@
 // One step of a run on the timeline: a thought, or a tool with the pages it read. Click a tool to see what was
 // sent to it, what came back and how long it took.
 import { ChevronRight, Loader2 } from "lucide-react";
+import { ApprovalCard } from "./ApprovalCard";
 import styles from "./activity.module.css";
 import { KindIcon } from "./KindIcon";
 import { LinkChips } from "./LinkChips";
@@ -13,12 +14,17 @@ const NUMBERS = new Intl.NumberFormat("en-IN");
 
 const ENDINGS: Partial<Record<Step["status"], string>> = {
   queued: "Waiting",
+  waiting: "Needs your yes",
   failed: "Failed",
   stopped: "Stopped",
 };
 
 export function StepRow({ step, now }: { step: Step; now: number }) {
-  const { status, input, output, links, tries } = step;
+  const { status, input, output, links, tries, approval } = step;
+  // The card says it, and saying no is not an error
+  const notAccepted =
+    status === "failed" && !!approval && approval.status !== "accepted";
+  const failed = status === "failed" && !notAccepted;
   const thought = step.kind === "progress";
   const kind = kindOf(step);
   const running = status === "running";
@@ -34,18 +40,18 @@ export function StepRow({ step, now }: { step: Step; now: number }) {
           />
         </span>
       ) : (
-        <KindIcon kind={kind} failed={status === "failed"} />
+        <KindIcon kind={kind} failed={failed} />
       )}
       <span className="min-w-0 text-[13px] leading-6 wrap-anywhere text-neutral-600">
         {title}
-        {ENDINGS[status] && (
-          <span className={status === "failed" ? "text-red-700" : ""}>
+        {ENDINGS[status] && !notAccepted && (
+          <span className={failed ? "text-red-700" : ""}>
             {" "}
             · {ENDINGS[status]}
           </span>
         )}
       </span>
-      {!running && took !== null && took > 0 && (
+      {!running && status !== "waiting" && took !== null && took > 0 && (
         <span
           className={`ml-auto shrink-0 pl-2 text-xs leading-6 text-neutral-600 tabular-nums ${thought ? "mr-5.5" : ""}`}
         >
@@ -90,8 +96,8 @@ export function StepRow({ step, now }: { step: Step; now: number }) {
           </summary>
           <div className="my-1 ml-8.5 space-y-2.5 rounded-md bg-neutral-50 p-3 text-xs wrap-anywhere text-neutral-900">
             {input ? <Block name="Asked for">{readable(input)}</Block> : null}
-            {output && (
-              <Block name={status === "failed" ? "Why it failed" : "Came back"}>
+            {output && !notAccepted && (
+              <Block name={failed ? "Why it failed" : "Came back"}>
                 {output}
               </Block>
             )}
@@ -103,6 +109,7 @@ export function StepRow({ step, now }: { step: Step; now: number }) {
           </div>
         </details>
       )}
+      {approval && <ApprovalCard approval={approval} />}
       <LinkChips links={links} />
     </li>
   );

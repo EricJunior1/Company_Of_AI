@@ -1,8 +1,8 @@
 // The agents, side by side. When they don't all fit, the row scrolls sideways and shows arrow buttons.
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import type { Teammate } from "@/modules/office/agents";
+import { Picture } from "@/modules/shell/Picture";
 import styles from "./activity.module.css";
 
 export function AgentRow({
@@ -66,15 +66,13 @@ export function AgentRow({
           >
             <span className="relative">
               <span
-                className="block size-13 overflow-hidden rounded-full"
+                className="relative block size-13 overflow-hidden rounded-full"
                 style={{ backgroundColor: `${a.color}38` }}
               >
-                <Image
+                <Picture
                   src={`/agents/${a.id}.webp`}
-                  alt=""
                   width={160}
                   height={160}
-                  unoptimized
                   className="size-full object-contain"
                 />
               </span>

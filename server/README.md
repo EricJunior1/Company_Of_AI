@@ -3,7 +3,7 @@
 Rust (axum + tokio), only for the parts that are always on and security-critical. One Cargo workspace, one binary per service.
 
 - `gateway`: the front door for the browser. Checks the login token, then reads the database as that user's tenant. Next: one WebSocket per office.
-- `policy`: every agent tool call passes here. It holds the keys and checks which tools are on, blocked sites and budget. Changes follow the founder's settings and happen only once (`ledger.rs`), and every model call asks here first (`model.rs`). Approvals and Cedar rules come later.
+- `policy`: every agent tool call passes here. It holds the keys and checks which tools are on, blocked sites and budget. Changes follow the founder's settings and happen only once (`ledger.rs`), and every model call asks here first (`model.rs`). What is on Ask me waits for the founder (`approval.rs`). Cedar rules come later.
 - `sandbox`: lease, pause, resume and kill agent computers (E2B).
 
 Keep this small. Product logic belongs in `agent/` (Python) or `client/` (TypeScript).
@@ -22,6 +22,7 @@ Start reading at `gateway/src/lib.rs`.
 1. The agent runtime sends `POST /v1/call` with `POLICY_TOKEN` (contract: `shared/policy.schema.json`).
 2. The request says which run it is for. `caller.rs` reads from the run which agent that is, so a request can't name another one.
 3. `rules.rs` decides: is the run active, is the tool on the list (`shared/tools.json`), is it for this role, did the founder allow the app?
+   Is it on Ask me? `approval.rs` saves it and answers `needs_approval` (409) until the founder accepted exactly this.
 4. `db.rs` checks the budget and counts the most the call can cost, before it runs. Refusals are written down too.
 5. `web.rs` or `apps.rs` makes the call with our keys.
 6. `db.rs` saves the real cost and the exact address of every page that came back (`web_calls`).

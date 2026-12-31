@@ -14,7 +14,9 @@ export type FounderAction =
   | "agent.hired"
   | "app.connected"
   | "app.disconnected"
-  | "app.tools";
+  | "app.tools"
+  | "approval.accepted"
+  | "approval.rejected";
 
 /** Without `from` and `to` we only keep that it changed. */
 export type Change = { what: string; from?: unknown; to?: unknown };
@@ -28,6 +30,7 @@ export type Detail = {
   off?: string[];
   changes?: Change[];
   kind?: string | null;
+  tool?: string;
 };
 
 export const TYPES = {
@@ -215,6 +218,14 @@ export function storyOf(entry: Entry): Story {
         what: app,
         more: "No agent can use it now",
         lines: [],
+      };
+    case "approval.accepted":
+    case "approval.rejected":
+      return {
+        did: action === "approval.accepted" ? "accepted" : "rejected",
+        what: toolLabel(detail.tool ?? ""),
+        more: run?.title ?? "",
+        lines: task,
       };
     case "app.tools": {
       const { on = [], off = [] } = detail;

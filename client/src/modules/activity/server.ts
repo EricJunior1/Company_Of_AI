@@ -1,5 +1,6 @@
 // Server only. Reads the runs of one agent for the side panel, always as one company's tenant.
 import type { PoolClient } from "pg";
+import { record } from "@/modules/audit/server";
 import type { Owner } from "@/modules/auth/session";
 import { asTenant } from "@/modules/db/tenant";
 import type { AgentId, AgentLook } from "@/modules/office/agents";
@@ -22,7 +23,11 @@ const STEP = `s.run_id AS "runId", s.turn, s.place, s.kind, s.title, s.tool, s.s
   left(s.output, 8000) AS output, s.links, s.tries,
   s.reasoning, s.draft, s.tokens_in AS "tokensIn", s.tokens_out AS "tokensOut",
   s.tokens_thinking AS "tokensThinking",
-  ${ms("s.started_at")} AS "startedAt", ${ms("s.ended_at")} AS "endedAt"`;
+  ${ms("s.started_at")} AS "startedAt", ${ms("s.ended_at")} AS "endedAt",
+  (SELECT jsonb_build_object('id', p.id, 'status', p.status, 'args', p.args, 'about', p.about,
+            'askedAt', ${ms("p.asked_at")}, 'decidedAt', ${ms("p.decided_at")})
+     FROM approvals p WHERE p.run_id = s.run_id AND p.turn = s.turn AND p.place = s.place
+    ORDER BY p.asked_at DESC LIMIT 1) AS approval`;
 
 // $1 agent, $2 user, $3 an older chat or null. Without one: the open chat, all background work, and
 // whatever is still going in an older chat. Chats of other people in the company stay theirs.
@@ -74,15 +79,17 @@ const LIVE_MINUTES = 10;
 /** An ended answer stays long enough to be read in the badge. */
 const ENDED_SECONDS = 8;
 
-/** The chat answer of this user that is on its way, or ended just now. Background work is never it. */
+/** What waits for your yes comes first. Otherwise the chat answer that is on its way, or ended just now. Other
+ * background work is never it. */
 export function loadLive({ tenantId, userId }: Owner): Promise<Live> {
   return asTenant(tenantId, async (db) => {
     const { rows } = await db.query<Run & { agent: string }>(
       `SELECT a.slug AS agent, ${RUN} FROM runs r JOIN agents a ON a.id = r.agent_id
-        WHERE r.kind = 'chat' AND r.session_id IN (SELECT id FROM sessions WHERE user_id = $1)
-          AND r.created_at > now() - make_interval(mins => ${LIVE_MINUTES})
-          AND (r.ended_at IS NULL OR r.ended_at > now() - make_interval(secs => ${ENDED_SECONDS}))
-        ORDER BY r.ended_at IS NULL DESC, r.started_at IS NULL, r.created_at DESC LIMIT 1`,
+        WHERE (r.session_id IS NULL OR r.session_id IN (SELECT id FROM sessions WHERE user_id = $1))
+          AND (r.status = 'waiting' OR r.kind = 'chat'
+            AND r.created_at > now() - make_interval(mins => ${LIVE_MINUTES})
+            AND (r.ended_at IS NULL OR r.ended_at > now() - make_interval(secs => ${ENDED_SECONDS})))
+        ORDER BY r.status = 'waiting' DESC, r.ended_at IS NULL DESC, r.started_at IS NULL, r.created_at DESC LIMIT 1`,
       [userId],
     );
     if (!rows.length) return null;
@@ -138,6 +145,26 @@ export function stopRun({ tenantId }: Owner, id: string): Promise<boolean> {
       [id],
     );
     return rowCount === 1;
+  });
+}
+
+/** The founder's answer to an action that waits. False: there is nothing to answer (any more). What is accepted is the
+ * saved row, word for word: server/policy compares its hash before it runs. */
+export function decide(me: Owner, id: string, accept: boolean) {
+  return asTenant(me.tenantId, async (db) => {
+    const { rows } = await db.query(
+      `UPDATE approvals p SET status = $2, decided_at = clock_timestamp(), decided_by = $3
+         FROM runs r
+        WHERE p.id = $1 AND p.status = 'waiting' AND p.expires_at > now()
+          AND r.id = p.run_id AND r.ended_at IS NULL AND r.stop_requested_at IS NULL
+          AND (r.session_id IS NULL OR r.session_id IN (SELECT id FROM sessions WHERE user_id = $3))
+        RETURNING p.id AS call_id, p.run_id, p.tool, p.kind`,
+      [id, accept ? "accepted" : "rejected", me.userId],
+    );
+    if (!rows.length) return false;
+    const action = accept ? "approval.accepted" : "approval.rejected";
+    await record(db, me, action, rows[0]);
+    return true;
   });
 }
 

@@ -1,4 +1,4 @@
-import Image from "next/image";
+import { Picture } from "@/modules/shell/Picture";
 import { type AgentLook, type Hired, SOON, type Teammate } from "./agents";
 
 /** The faces in the bottom bar. The pictures come from infra/blender/build_agents.py. */
@@ -18,7 +18,7 @@ export function AgentFaces({
           title={`${agent.name}, ${agent.job}`}
           aria-label={`${agent.name}, ${agent.job}`}
           onClick={() => onAgent(agent)}
-          className="group grid size-10 cursor-pointer place-items-center overflow-hidden rounded-lg border border-neutral-300 bg-white outline-none transition-colors hover:border-neutral-900 focus-visible:border-neutral-900 focus-visible:ring-1 focus-visible:ring-neutral-900"
+          className="group relative grid size-10 cursor-pointer place-items-center overflow-hidden rounded-lg border border-neutral-300 bg-white outline-none transition-colors hover:border-neutral-900 focus-visible:border-neutral-900 focus-visible:ring-1 focus-visible:ring-neutral-900"
         >
           <Face agent={agent} />
         </button>
@@ -80,7 +80,7 @@ function Person({
     <>
       <span className="relative">
         <span
-          className={`block size-18 overflow-hidden rounded-2xl transition-[filter,opacity] ${badge === "Hire" ? "opacity-60 grayscale" : ""}`}
+          className={`relative block size-18 overflow-hidden rounded-2xl transition-[filter,opacity] ${badge === "Hire" ? "opacity-60 grayscale" : ""}`}
           style={{ backgroundColor: `${agent.color}38` }} // the agent's own colour, very light
         >
           <Face agent={agent} />
@@ -100,12 +100,10 @@ function Person({
 }
 
 const Face = ({ agent }: { agent: Teammate }) => (
-  <Image
+  <Picture
     src={`/agents/${agent.id}.webp`}
-    alt=""
     width={160}
     height={160}
-    unoptimized
     className="size-full object-contain transition-transform duration-200 group-hover:scale-110 motion-reduce:transition-none"
   />
 );

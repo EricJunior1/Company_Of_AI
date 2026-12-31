@@ -1,6 +1,7 @@
 // The timeline behind one reply, under one line ("Worked for 6 s") that opens or closes it.
 import { ChevronRight } from "lucide-react";
 import { useState } from "react";
+import { waitingIn } from "./approval";
 import { StepRow } from "./StepRow";
 import type { Step } from "./types";
 
@@ -18,10 +19,15 @@ export function Trace({
   startOpen: boolean;
   now: number;
 }) {
-  const [open, setOpen] = useState(startOpen);
+  const [chosen, setOpen] = useState(startOpen);
+  const open = chosen || waitingIn(steps) !== undefined; // you have to see what waits for you
   const [all, setAll] = useState(false);
   const hidden = all ? 0 : Math.max(0, steps.length - LATEST);
-  const failed = steps.filter((s) => s.status === "failed").length;
+  const failed = steps.filter(
+    (s) =>
+      s.status === "failed" &&
+      (!s.approval || s.approval.status === "accepted"),
+  ).length;
 
   return (
     <div>

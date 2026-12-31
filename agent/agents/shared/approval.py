@@ -11,6 +11,7 @@ stays behind the walls between companies.
 
 from __future__ import annotations
 
+import json
 from collections.abc import Awaitable, Callable, Mapping
 from typing import TypedDict
 
@@ -18,25 +19,34 @@ from langchain_core.tools import BaseTool
 from langgraph.graph import START, StateGraph
 
 from .run import Waits
+from .tools.policy import NoAnswer
 
 MOST_ABOUT = 5_000  # characters
 
-# Some actions name only an id, and nobody can say yes to an id. This argument of the tool -> what to open for the founder
+# Some actions name only an id, and nobody can say yes to an id. The argument of the tool -> what to open for the founder,
+# and how the card calls it
 OPEN = {
-    "draft_id": "gmail_read_draft",
-    "email_id": "gmail_read",
-    "thread_id": "gmail_read_thread",
-    "document_id": "googledocs_about",
-    "page_id": "notion_read",
-    "row_id": "notion_read_row",
+    "draft_id": ("gmail_read_draft", "Draft"),
+    "email_id": ("gmail_read", "Email"),
+    "email_ids": ("gmail_read", "Email"),
+    "thread_id": ("gmail_read_thread", "Conversation"),
+    "document_id": ("googledocs_about", "Document"),
+    "row_id": ("notion_read_row", "Row"),
+    "page_id": ("notion_read_row", "Page"),
+    "to_page_id": ("notion_read_row", "Goes under"),
+    "parent_id": ("notion_read_row", "Goes under"),
+    "parent_page_id": ("notion_read_row", "Goes under"),
+    "database_id": ("notion_read_database", "Database"),
 }
+MOST_OPENED = 5  # of a list of ids
+NOT_NEEDED = {"id", "unread", "shared", "createdTime", "displayName"}
 
 
 class Said(TypedDict, total=False):
     text: str
 
 
-async def run(tool: Callable[[], Awaitable[str]], about: Callable[[], Awaitable[str]]) -> str:
+async def run(tool: Callable[[], Awaitable[str]], look: Callable[[], Awaitable[str]]) -> str:
     """The answer of the tool. Raises Waits when the founder has to accept it first."""
 
     async def act(_: Said) -> Said:
@@ -45,18 +55,44 @@ async def run(tool: Callable[[], Awaitable[str]], about: Callable[[], Awaitable[
     graph = StateGraph(Said).add_node("act", act).add_edge(START, "act").compile()
     done = await graph.ainvoke({}, version="v2")
     if done.interrupts:
-        raise Waits(done.interrupts[0].value["seconds"], await about())
+        asked = done.interrupts[0].value  # what App.ask gave to `interrupt`
+        about = "\n\n".join(filter(None, [asked["about"], await look()]))
+        raise Waits(asked["seconds"], about[:MOST_ABOUT])
     return str(done.value["text"])
 
 
 async def look(tools: Mapping[str, BaseTool], args: Mapping[str, object], call_id: str) -> str:
-    """What is behind the id, read by our code from the app itself. Never the words of the model. Empty: not known."""
-    for name, opens in OPEN.items():
-        if args.get(name) and opens in tools:
+    """What is behind the ids, read by our code from the app itself. Never the words of the model. What can't be read is
+    left out: the founder still sees the action."""
+    found = []
+    for name, (opens, title) in OPEN.items():
+        ids = args.get(name) or []
+        if opens not in tools:
+            continue
+        for id in (ids if isinstance(ids, list) else [ids])[:MOST_OPENED]:
+            # the name of its id argument is the same as ours, except for lists and for places in Notion
+            argument = {"gmail_read": "email_id", "notion_read_row": "row_id"}.get(opens, name)
+            call = {"type": "tool_call", "id": f"{call_id}:about:{id}", "name": opens, "args": {argument: id}}
             try:
-                call = {"type": "tool_call", "id": f"{call_id}:about", "name": opens, "args": {name: args[name]}}
                 text = str((await tools[opens].ainvoke(call)).content)
-            except Exception:  # the founder still sees the action itself
-                return ""
-            return "" if text.startswith("FAILED") else text.split("\n", 1)[-1][:MOST_ABOUT]  # without our warning for models
-    return ""
+            except (ValueError, NoAnswer):
+                continue
+            if not text.startswith("FAILED"):
+                found.append(f"{title}\n{readable(text.split('\n', 1)[-1])}")  # without our warning for models
+    return "\n\n".join(found)
+
+
+def readable(text: str) -> str:
+    """The answer of a tool as lines a person reads: "from: Asha". Ids and empty fields are left out."""
+    try:
+        return "\n".join(lines(json.loads(text)))
+    except ValueError:
+        return text
+
+
+def lines(value: object, name: str = "") -> list[str]:
+    if isinstance(value, dict):
+        return [line for key, inside in value.items() if key not in NOT_NEEDED and not key.endswith("_id") for line in lines(inside, key)]
+    if isinstance(value, list):
+        return [line for inside in value for line in lines(inside, name)]
+    return [f"{name}: {value}" if name else str(value)] if value not in (None, "", False) else []
