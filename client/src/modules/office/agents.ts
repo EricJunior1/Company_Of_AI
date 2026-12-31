@@ -89,6 +89,18 @@ export const AGENTS: AgentLook[] = [
           stretch: 0.03,
         }),
       },
+      {
+        name: "wave",
+        seconds: 2.4,
+        at: (t) => ({
+          left: {
+            elbow: [0.68, 0.86, 0.14],
+            hand: [0.8 + wave(t, 1.8) * 0.12, 1.16, 0.18],
+          },
+          lean: 0.04 + wave(t, 0.9) * 0.03,
+          smile: 1,
+        }),
+      },
     ],
   },
   {
@@ -187,6 +199,18 @@ export const AGENTS: AgentLook[] = [
             stretch: hops(t, 1.9, 0.08),
           };
         },
+      },
+      {
+        name: "wave",
+        seconds: 2.4,
+        at: (t) => ({
+          left: {
+            elbow: [0.52, 0.56, 0.11],
+            hand: [0.62 + wave(t, 2) * 0.11, 0.85, 0.14],
+          },
+          jump: hops(t, 2, 0.04),
+          smile: 1,
+        }),
       },
     ],
   },

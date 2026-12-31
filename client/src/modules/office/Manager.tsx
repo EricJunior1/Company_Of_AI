@@ -13,10 +13,12 @@ import type { Pose } from "./meeting";
 export function Manager({
   look,
   called,
+  waved,
   onGreet,
 }: {
   look: AgentLook;
   called: number;
+  waved: number;
   onGreet: () => boolean;
 }) {
   const { unwritten, written } = useBoard();
@@ -53,6 +55,7 @@ export function Manager({
     <Agent
       look={look}
       called={called}
+      waved={waved}
       onGreet={onGreet}
       pose={away ? () => pose.current : undefined}
     />

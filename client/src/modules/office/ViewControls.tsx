@@ -12,6 +12,7 @@ import {
   ZoomOut,
 } from "lucide-react";
 import { type ReactNode, useRef, useState } from "react";
+import { MicButton } from "@/modules/voice/MicButton";
 import { AgentFaces, TeamList } from "./AgentFaces";
 import type { AgentLook, Hired } from "./agents";
 import { BackgroundList } from "./BackgroundList";
@@ -202,6 +203,7 @@ export default function ViewControls({
           </div>
 
           <div className="flex items-center gap-0.5">
+            <MicButton />
             <Tool
               icon={full ? Minimize : Maximize}
               label={full ? "Leave full view" : "Full view"}

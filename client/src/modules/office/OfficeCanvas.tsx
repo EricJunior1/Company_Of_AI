@@ -15,6 +15,7 @@ import { BoardDialog } from "@/modules/board/BoardDialog";
 import { useBoardLive } from "@/modules/board/store";
 import { useFullView } from "@/modules/shell/store";
 import { useOfficeDialog } from "@/modules/vault/store";
+import { useVoice } from "@/modules/voice/store";
 import { Agent } from "./Agent";
 import { type AgentId, type AgentLook, MANAGER } from "./agents";
 import { type BackgroundId, backgroundImage } from "./backgrounds";
@@ -113,6 +114,7 @@ export default function OfficeCanvas({
   const [decor, setDecor] = useState<SlotId | null>(null); // what is being changed
   const [called, setCalled] = useState<{ id: AgentId; n: number } | null>(null);
   const calls = useRef(0);
+  const wave = useVoice((s) => s.wave); // who you called with your voice
   const [opened, setOpened] = useState<AgentId | null>(null); // whose sheet is out
   const { team, state, settingsOf, save, layOff, hire } = useAgentSettings();
   useBoardLive();
@@ -185,6 +187,10 @@ export default function OfficeCanvas({
     openSheet(id);
     setCalled({ id, n: ++calls.current });
   };
+  // They wave in the office, so that is where you have to be
+  useEffect(() => {
+    if (wave) setRoom("office");
+  }, [wave]);
   const changeBackground = (id: BackgroundId) =>
     useLook.getState().setBackground(id);
 
@@ -266,6 +272,7 @@ export default function OfficeCanvas({
                       look={look}
                       onGreet={() => greet(look.id)}
                       called={called?.id === look.id ? called.n : 0}
+                      waved={wave?.id === look.id ? wave.n : 0}
                     />
                   );
                 })}

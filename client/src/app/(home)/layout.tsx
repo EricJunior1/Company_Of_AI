@@ -6,6 +6,7 @@ import { auth } from "@/modules/auth/server";
 import Header from "@/modules/shell/Header";
 import ScreenTooSmall from "@/modules/shell/ScreenTooSmall";
 import Sidebar from "@/modules/shell/Sidebar";
+import { CallBar } from "@/modules/voice/CallBar";
 
 /** Every page inside the app: sidebar, breadcrumbs, then the page. Only for people who are logged in. */
 export default async function AppLayout({ children }: LayoutProps<"/">) {
@@ -31,6 +32,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
           </main>
           <ActivityPanel />
           <LiveBadge />
+          <CallBar />
         </div>
       </div>
     </>

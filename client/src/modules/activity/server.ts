@@ -169,7 +169,11 @@ export function decide(me: Owner, id: string, accept: boolean) {
 }
 
 /** An agent has a row only after something happened to it. A new one starts with the character's own name. */
-async function agentRow(db: PoolClient, tenantId: string, agent: AgentLook) {
+export async function agentRow(
+  db: PoolClient,
+  tenantId: string,
+  agent: AgentLook,
+) {
   await db.query(
     `INSERT INTO agents (tenant_id, slug, name, role) VALUES ($1, $2, $3, $4)
      ON CONFLICT (tenant_id, slug) DO NOTHING`,

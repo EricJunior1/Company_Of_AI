@@ -1,7 +1,8 @@
 "use client";
 
 // One agent: the body from agents.glb plus two soft arms, all covered in tiny feathers (feathers.ts).
-// Standing still draws no frames. A blink, a turn or a gesture draws frames only until it is over.
+// Standing still draws no frames. A blink, a turn or a gesture draws frames only until it is over. On a call with you it
+// moves while somebody talks, at half the usual frames (talk.ts says how).
 import { useGLTF } from "@react-three/drei";
 import { useFrame, useThree } from "@react-three/fiber";
 import {
@@ -20,15 +21,19 @@ import {
   type MeshStandardMaterial,
   Vector3,
 } from "three";
+import { useVoice } from "@/modules/voice/store";
 import type { AgentLook, Moment } from "./agents";
-import { type ArmPose, armGeometry, bendArm, type Point } from "./arm";
+import { type ArmPose, armGeometry, bendArm } from "./arm";
 import { growFeathers } from "./feathers";
 import { Label } from "./Label";
 import type { Pose } from "./meeting";
+import { atRest, type Bearing, bearing, mixBearing, mixPose } from "./talk";
 
 const URL = "/models/agents.glb";
 const MOVE = 0.32; // seconds to get into a gesture, and out of it
 const BLINK = 0.16;
+const EASE = 8; // how quickly it goes from listening to talking and so on
+const CALL_FRAME_MS = 33;
 const SIZE = 1.12; // a little bigger than life, so they are easy to see and click
 
 /** Asked for less motion in the settings of the computer. */
@@ -39,24 +44,18 @@ export const calm = () =>
 const springy = (t: number) => 1 + 2.2 * (t - 1) ** 3 + 1.2 * (t - 1) ** 2;
 const smooth = (t: number) => t * t * (3 - 2 * t);
 
-const mix = (a: Point, b: Point, k: number): Point => [
-  a[0] + (b[0] - a[0]) * k,
-  a[1] + (b[1] - a[1]) * k,
-  a[2] + (b[2] - a[2]) * k,
-];
-const mixPose = (a: ArmPose, b: ArmPose | undefined, k: number): ArmPose =>
-  b ? { elbow: mix(a.elbow, b.elbow, k), hand: mix(a.hand, b.hand, k) } : a;
-
 /** The turn that faces the person watching. */
 export function facing(camera: Camera) {
   const eye = camera.getWorldDirection(direction);
-  return Math.atan2(-eye.x, -eye.z) * 0.85;
+  return Math.atan2(-eye.x, -eye.z) * SIDEWAYS;
 }
+const SIDEWAYS = 0.85; // a little past you, which looks less stiff
 
 export function Agent({
   look,
   onGreet,
   called,
+  waved = 0,
   size = SIZE,
   pose,
 }: {
@@ -65,6 +64,8 @@ export function Agent({
   onGreet: () => boolean;
   /** goes up each time the agent is called from the bar; 0 = not called */
   called: number;
+  /** goes up each time you call them with your voice */
+  waved?: number;
   size?: number;
   /** where they are right now, for someone who walks; null hides them. Without it they stand at their place */
   pose?: () => Pose | null;
@@ -85,6 +86,11 @@ export function Agent({
   const gesture = useRef<{ n: number; start: number } | null>(null);
   const blink = useRef(0); // when the last blink began
   const settled = useRef(false); // arms are in the rest pose
+  const held = useRef<Bearing | null>(null); // how it holds itself on a call; null: not on one
+  const clock = useRef({ t: 0, last: 0 }); // of the call
+  const mood = useVoice(({ call }) =>
+    call?.agent === look.id ? call.mood : null,
+  );
 
   const skin = materials[look.id] as MeshStandardMaterial;
   skin.roughness = 1; // down does not shine
@@ -120,6 +126,42 @@ export function Agent({
   useEffect(() => {
     if (called) greet();
   }, [called, greet]);
+
+  useEffect(() => {
+    if (!waved) return;
+    const n = look.gestures.findIndex((g) => g.name.includes("wave"));
+    gesture.current = { n: Math.max(0, n), start: performance.now() };
+    invalidate();
+  }, [waved, look, invalidate]);
+
+  // On a call: frames while somebody talks, and none while it is quiet
+  useEffect(() => {
+    if (mood) held.current ??= atRest(look);
+    clock.current.last = performance.now();
+    invalidate();
+    if (!mood || mood === "quiet" || calm()) return;
+    const frames = setInterval(() => invalidate(), CALL_FRAME_MS);
+    return () => clearInterval(frames);
+  }, [mood, look, invalidate]);
+
+  // While you talk it waves, or does another of its gestures, now and then
+  useEffect(() => {
+    if (mood !== "listening" || calm()) return;
+    let timer: ReturnType<typeof setTimeout>;
+    const later = (least: number, more: number) => {
+      timer = setTimeout(
+        () => {
+          const n = Math.floor(Math.random() * look.gestures.length);
+          gesture.current ??= { n, start: performance.now() };
+          invalidate();
+          later(4000, 3000);
+        },
+        least + Math.random() * more,
+      );
+    };
+    later(1000, 1500);
+    return () => clearTimeout(timer);
+  }, [mood, look, invalidate]);
 
   // Back at their place after a walk: stand still, exactly there
   const walking = pose !== undefined;
@@ -167,6 +209,23 @@ export function Agent({
     if (!root.current || !body.current) return;
     const now = performance.now();
 
+    if (held.current) {
+      const c = clock.current;
+      const seconds = Math.min(0.1, (now - c.last) / 1000);
+      c.last = now;
+      if (!calm()) c.t += seconds;
+      const wanted = mood ? bearing(look, mood, c.t) : atRest(look);
+      const k = 1 - Math.exp(-seconds * EASE);
+      held.current = mixBearing(held.current, wanted, k);
+      const { toYou } = held.current;
+      const there = Math.abs(toYou - wanted.toYou) < 0.01;
+      if (!mood && there) held.current = null;
+      else if (!there || (mood === "quiet" && !calmed(held.current, wanted)))
+        invalidate();
+      settled.current = false;
+    }
+    const base = held.current ?? atRest(look);
+
     let writing: Pose["writing"];
     if (pose) {
       const p = pose();
@@ -181,7 +240,8 @@ export function Agent({
       // the shadow stays on the floor
       shadow.current?.position.setY(0.02 - p.y / size);
     } else {
-      root.current.rotation.y = facing(camera);
+      const all = 1 + (1 / SIDEWAYS - 1) * base.toYou;
+      root.current.rotation.y = facing(camera) * all;
     }
 
     let moment: Moment = {};
@@ -207,24 +267,24 @@ export function Agent({
     }
 
     if (g || writing || !settled.current) {
-      const { shoulder, arm, rest } = look;
-      bendArm(arms[0], 1, shoulder, mixPose(rest, moment.left, k), arm);
-      bendArm(arms[1], -1, shoulder, mixPose(rest, moment.right, k), arm);
+      const { shoulder, arm } = look;
+      bendArm(arms[0], 1, shoulder, mixPose(base.left, moment.left, k), arm);
+      bendArm(arms[1], -1, shoulder, mixPose(base.right, moment.right, k), arm);
       feathers.follow(arms);
       settled.current = !gesture.current && !writing;
 
       const stretch = (moment.stretch ?? 0) * k;
       body.current.position.y = (moment.jump ?? 0) * Math.max(0, k);
       body.current.rotation.set(
-        (moment.nod ?? 0) * k,
+        base.nod + (moment.nod ?? 0) * k,
         0,
-        (moment.lean ?? 0) * k,
+        base.lean + (moment.lean ?? 0) * k,
       );
       body.current.scale.set(1 - stretch / 2, 1 + stretch, 1 - stretch / 2);
 
       if (thumb.current) {
         const size = (moment.thumb ?? 0) * Math.max(0, k);
-        const { hand } = mixPose(rest, moment.left, k);
+        const { hand } = mixPose(base.left, moment.left, k);
         thumb.current.visible = size > 0.05;
         thumb.current.scale.setScalar(size || 0.001);
         thumb.current.position.set(hand[0] - 0.03, hand[1] + arm[2], hand[2]);
@@ -323,6 +383,13 @@ export function Agent({
 }
 
 const direction = new Vector3();
+
+/** The hands and the head have come to rest. */
+const calmed = (a: Bearing, b: Bearing) =>
+  Math.abs(a.nod - b.nod) + Math.abs(a.lean - b.lean) < 0.005 &&
+  [a.left, a.right].every((arm) =>
+    arm.hand.every((v, i) => Math.abs(v - b.left.hand[i]) < 0.005),
+  );
 
 /** The right hand up at the board, in small strokes. */
 const atBoard = ({ shoulder: [x, y] }: AgentLook, stroke: number): ArmPose => ({

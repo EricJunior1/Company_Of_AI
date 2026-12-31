@@ -2,13 +2,19 @@
 // and Microsoft, Safari at Apple; Firefox has none, and then there is no mic.
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
+import { useVoice } from "@/modules/voice/store";
 
 // TypeScript does not know these yet
-type Heard = { results: ArrayLike<ArrayLike<{ transcript: string }>> };
-type Recognition = {
+type Heard = {
+  results: ArrayLike<ArrayLike<{ transcript: string }>>;
+  /** the first one that is new or changed */
+  resultIndex: number;
+};
+export type Recognition = {
   lang: string;
   continuous: boolean;
   interimResults: boolean;
+  maxAlternatives: number;
   onresult: ((e: Heard) => void) | null;
   onerror: ((e: { error: string }) => void) | null;
   onend: (() => void) | null;
@@ -18,7 +24,7 @@ type Recognition = {
 };
 type Maker = new () => Recognition;
 
-const maker = () => {
+export const speechMaker = () => {
   const w = window as { SpeechRecognition?: Maker } & {
     webkitSpeechRecognition?: Maker;
   };
@@ -36,7 +42,7 @@ const WHY: Record<string, string> = {
 export function useSpeech(onText: (heard: string) => void) {
   const can = useSyncExternalStore(
     () => () => {},
-    () => maker() !== undefined,
+    () => speechMaker() !== undefined,
     () => false,
   );
   const [listening, setListening] = useState(false);
@@ -49,15 +55,17 @@ export function useSpeech(onText: (heard: string) => void) {
     if (mic) {
       mic.onresult = mic.onerror = mic.onend = null;
       mic.abort();
+      useVoice.setState({ dictating: false });
     }
     setListening(false);
   };
 
   const start = () => {
-    const Mic = maker();
+    const Mic = speechMaker();
     if (!Mic || now.current) return;
     const mic = new Mic();
     now.current = mic;
+    useVoice.setState({ dictating: true });
     mic.lang = navigator.language;
     mic.continuous = true;
     mic.interimResults = true;
@@ -72,6 +80,7 @@ export function useSpeech(onText: (heard: string) => void) {
     };
     mic.onend = () => {
       now.current = null;
+      useVoice.setState({ dictating: false });
       setListening(false);
     };
     try {
