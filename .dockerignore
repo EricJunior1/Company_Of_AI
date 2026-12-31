@@ -3,9 +3,12 @@
 !server
 !shared
 !agent/agents
+!agent/voice
 !infra/workers
 server/target*
 agent/agents/test
+agent/voice/tests
+agent/voice/bin
 **/.venv
 **/__pycache__
 **/*_cache

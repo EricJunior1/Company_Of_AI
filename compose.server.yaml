@@ -19,6 +19,10 @@ services:
       BETTER_AUTH_URL: https://${AIKYA_DOMAIN:?set it in .env, for example office.example.com}
       APP_DATABASE_URL: postgresql://app_user:${APP_DB_PASSWORD}@db:5432/ai_company
       AUTH_DATABASE_URL: postgresql://auth_user:${AUTH_DB_PASSWORD}@db:5432/ai_company
+      VOICE_URL: "" # calls work on your own computer only, for now
+
+  voice:
+    profiles: [voice] # not started: a browser elsewhere could not reach it
 
   policy:
     environment:

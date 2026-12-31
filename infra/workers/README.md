@@ -25,7 +25,7 @@ Everything behind the web app with one command, from the repo root: Postgres, mi
 this worker. `OPENAI_API_KEY` and the app keys come from `.env`.
 
 ```
-docker compose up -d --build worker
+docker compose up -d --build worker voice
 docker compose logs -f worker
 ```
 

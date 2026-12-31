@@ -1,7 +1,7 @@
 # The whole app with one command, from the repo root:  docker compose up
-# Starts Postgres, applies db/*.sql, then builds and runs the web app on http://localhost:3000, the policy server and the
-# worker with the agents.
-# Working on the web app? Everything but the web app, then `cd client; pnpm dev`:  docker compose up -d --build worker
+# Starts Postgres, applies db/*.sql, then builds and runs the web app on http://localhost:3000, the policy server, the
+# worker with the agents and the voice server.
+# Working on the web app? Everything but the web app, then `cd client; pnpm dev`:  docker compose up -d --build worker voice
 # No .env is needed. If there is one, the keys named below are read from it.
 # On a server, day and night: README.md, "Run it on a server" (adds compose.server.yaml).
 # Ports taken? Set WEB_PORT (for example in .env).
@@ -43,6 +43,7 @@ services:
       SARVAM_API_KEY: ${SARVAM_API_KEY:-}
       OPENAI_API_KEY: ${OPENAI_API_KEY:-} # writes company-info.md
       COMPOSIO_API_KEY: ${COMPOSIO_API_KEY:-} # connects apps like Gmail and Slack
+      VOICE_URL: http://voice:8091
     # No secret given: make one on first start and keep it in a volume, so logins survive restarts.
     command:
       - sh
@@ -145,6 +146,38 @@ services:
         condition: service_healthy
       temporal:
         condition: service_healthy
+
+  # Talk to an agent: speech to text, a fast answer, text to speech. For your own computer: the browser reaches it on 127.0.0.1.
+  voice:
+    build:
+      context: .
+      dockerfile_inline: |
+        FROM ghcr.io/astral-sh/uv:python3.13-bookworm-slim
+        WORKDIR /repo/agent/voice
+        ENV UV_LINK_MODE=copy UV_PROJECT_ENVIRONMENT=/venv UV_HTTP_TIMEOUT=300
+        COPY agent/voice/pyproject.toml agent/voice/uv.lock ./
+        RUN --mount=type=cache,target=/root/.cache/uv uv sync --locked --no-dev
+        COPY --from=livekit/livekit-server:v1.14.1 /livekit-server bin/livekit-server
+        COPY agent/voice/setup.py ./
+        RUN /venv/bin/python setup.py && useradd caller && chown caller bin
+        COPY agent/voice/*.py ./
+        USER caller
+        CMD ["/venv/bin/python", "server.py"]
+    pull_policy: build
+    init: true
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8091:8091" # for a web app that runs outside Docker
+      - "127.0.0.1:7880:7880"
+      - "127.0.0.1:7881:7881"
+      - "127.0.0.1:7882:7882/udp"
+    environment:
+      APP_DATABASE_URL: postgresql://app_user:localapp@db:5432/ai_company
+      SARVAM_API_KEY: ${SARVAM_API_KEY:-} # without it nobody can be called
+      VOICE_BIND: 0.0.0.0
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
 
 volumes:
   policy-token:
