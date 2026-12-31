@@ -84,7 +84,7 @@ async fn decide(tx: &mut Tx, call: &Call, tool: Option<&Tool>, caller: &Caller) 
         return Ok(Start::Saved(saved));
     }
     if answer == Allowed::AfterYes {
-        approval::check(tx, call, caller, kind, settings.approval_days).await?;
+        approval::check(tx, call, caller, kind, settings.approval_hours).await?;
     }
 
     let job = match tool.app {

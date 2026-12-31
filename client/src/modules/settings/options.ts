@@ -25,7 +25,7 @@ export type Settings = {
   signup: Mode;
   spend: Mode;
   delete: Mode;
-  approvalDays: number;
+  approvalHours: number;
   blockedSites: string[];
 };
 export type Problems = Partial<Record<keyof Settings, string>>;
@@ -50,7 +50,7 @@ export const DEFAULTS: Settings = {
   signup: "ask",
   spend: "ask",
   delete: "ask",
-  approvalDays: 3,
+  approvalHours: 24,
   blockedSites: [],
 };
 
@@ -73,7 +73,7 @@ const CHOICES = {
   signup: MODES,
   spend: MODES,
   delete: MODES,
-  approvalDays: [1, 3, 7],
+  approvalHours: [6, 12, 24],
 } satisfies Partial<Record<keyof Settings, unknown[]>>;
 
 const SITES_MAX = 100;

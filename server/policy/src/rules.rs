@@ -36,7 +36,7 @@ pub struct Settings {
     pub spend: Mode,
     pub delete: Mode,
     /// How long an action waits for the founder before it is cancelled.
-    pub approval_days: i32,
+    pub approval_hours: i32,
 }
 
 impl Settings {
@@ -70,7 +70,7 @@ impl Default for Settings {
             signup: ask,
             spend: ask,
             delete: ask,
-            approval_days: 3,
+            approval_hours: 24,
         }
     }
 }
@@ -387,7 +387,7 @@ mod tests {
             "signup: \"ask\",".into(),
             "spend: \"ask\",".into(),
             "delete: \"ask\",".into(),
-            format!("approvalDays: {},", ours.approval_days),
+            format!("approvalHours: {},", ours.approval_hours),
         ] {
             assert!(page.contains(&line), "options.ts no longer says {line}");
         }

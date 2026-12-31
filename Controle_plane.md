@@ -342,7 +342,7 @@ agent: gmail_send ──► policy: "Ask me" ──► saves the exact email and
       the same call again ──► policy: accepted? same hash? ──► sent, once
 ```
 
-**What it does:** When a change is on Ask me, policy saves exactly what would go out and answers "wait". You see a card with all of it: the receiver, the subject, every word. Accept lets that one call through. If one letter is different, it is refused. Reject tells the agent no, and the same words can't be asked again in that run. No answer in time (Settings, "Requests wait for") cancels it, and so does Stop. An answer is final. The card stays in the trace with your answer.
+**What it does:** When a change is on Ask me, policy saves exactly what would go out and answers "wait". You see a card with all of it: the receiver, the subject, every word. Accept lets that one call through. If one letter is different, it is refused. Reject tells the agent no, and the same words can't be asked again in that run. No answer in time (Settings, "Requests wait for": 6 hours, 12 hours or 1 day, which is the default) cancels it, and so does Stop. An answer is final. The card stays in the trace with your answer.
 
 Only the web app's database login can answer. The worker, where the agents live, has no right to do it: Postgres refuses. Your answer also goes into the Audit log, without the words of the email.
 

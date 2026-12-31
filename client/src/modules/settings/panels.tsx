@@ -303,12 +303,12 @@ export function Permissions({ settings: s, problems, change }: PanelProps) {
           hint="After this, an unanswered request is cancelled."
         >
           <Choice
-            value={s.approvalDays}
-            onChange={(approvalDays) => change({ approvalDays })}
+            value={s.approvalHours}
+            onChange={(approvalHours) => change({ approvalHours })}
             options={[
-              [1, "1 day"],
-              [3, "3 days"],
-              [7, "7 days"],
+              [6, "6 hours"],
+              [12, "12 hours"],
+              [24, "1 day"],
             ]}
           />
         </Row>

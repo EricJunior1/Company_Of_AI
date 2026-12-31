@@ -15,7 +15,7 @@ const REJECTED: &str = "the founder rejected this, so it is not done. Don't try 
 const EXPIRED: &str = "the founder did not answer in time, so this was cancelled and is not done";
 
 /// Ok: the founder accepted this very call. Otherwise the reason why it may not run now.
-pub async fn check(tx: &mut Tx, call: &Call, caller: &Caller, kind: Kind, days: i32) -> Result<(), Error> {
+pub async fn check(tx: &mut Tx, call: &Call, caller: &Caller, kind: Kind, hours: i32) -> Result<(), Error> {
     let hash = ledger::hash(tx, call).await?;
     let asked = sqlx::query!(
         "SELECT run_id, tool, payload_hash, status, extract(epoch FROM expires_at - now())::float8 AS \"seconds!\"
@@ -57,7 +57,7 @@ pub async fn check(tx: &mut Tx, call: &Call, caller: &Caller, kind: Kind, days: 
 
     let seconds = sqlx::query_scalar!(
         "INSERT INTO approvals (tenant_id, id, run_id, turn, place, agent_id, tool, kind, args, payload_hash, expires_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, now() + make_interval(days => $11))
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, now() + make_interval(hours => $11))
          RETURNING extract(epoch FROM expires_at - now())::float8 AS \"seconds!\"",
         call.tenant_id,
         call.call_id,
@@ -69,7 +69,7 @@ pub async fn check(tx: &mut Tx, call: &Call, caller: &Caller, kind: Kind, days: 
         kind.name(),
         call.args,
         hash,
-        days
+        hours
     )
     .fetch_one(&mut **tx)
     .await?;

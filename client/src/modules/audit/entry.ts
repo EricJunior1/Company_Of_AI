@@ -79,38 +79,45 @@ const MODE: Record<string, string> = {
 const mode = (v: unknown) => MODE[String(v)] ?? String(v);
 
 /** The name of each setting on the settings page, and how to write its value. */
-export const SETTING: Record<keyof Settings, [string, (v: unknown) => string]> =
-  {
-    paused: ["Pause all agents", onOff],
-    timeZone: ["Time zone", plain],
-    quietHours: ["Quiet hours", onOff],
-    quietFrom: ["Quiet hours start", plain],
-    quietTo: ["Quiet hours end", plain],
-    unclear: [
-      "When a request is unclear",
-      (v) => (v === "ask" ? "Ask me" : "Make a guess"),
-    ],
-    monthlyUsd: ["Monthly budget", money],
-    dailyUsd: ["Daily budget", money],
-    warnAt: ["Tell me early", (v) => `${v}%`],
-    computerMinutes: ["Computer time per day", (v) => `${v} min`],
-    whenStuck: [
-      "If an agent is still stuck",
-      (v) => (v === "me" ? "Ask me" : "Ask the Manager"),
-    ],
-    drafts: ["Write drafts", mode],
-    edits: ["Update your apps", mode],
-    send: ["Send messages", mode],
-    post: ["Post in public", mode],
-    signup: ["Create accounts", mode],
-    spend: ["Spend money", mode],
-    delete: ["Delete things", mode],
-    approvalDays: ["Requests wait for", (v) => `${v} days`],
-    blockedSites: [
-      "Blocked websites",
-      (v) => (Array.isArray(v) && v.length ? v.join(", ") : "None"),
-    ],
-  };
+export const SETTING: Record<
+  keyof Settings | "approvalDays",
+  [string, (v: unknown) => string]
+> = {
+  paused: ["Pause all agents", onOff],
+  timeZone: ["Time zone", plain],
+  quietHours: ["Quiet hours", onOff],
+  quietFrom: ["Quiet hours start", plain],
+  quietTo: ["Quiet hours end", plain],
+  unclear: [
+    "When a request is unclear",
+    (v) => (v === "ask" ? "Ask me" : "Make a guess"),
+  ],
+  monthlyUsd: ["Monthly budget", money],
+  dailyUsd: ["Daily budget", money],
+  warnAt: ["Tell me early", (v) => `${v}%`],
+  computerMinutes: ["Computer time per day", (v) => `${v} min`],
+  whenStuck: [
+    "If an agent is still stuck",
+    (v) => (v === "me" ? "Ask me" : "Ask the Manager"),
+  ],
+  drafts: ["Write drafts", mode],
+  edits: ["Update your apps", mode],
+  send: ["Send messages", mode],
+  post: ["Post in public", mode],
+  signup: ["Create accounts", mode],
+  spend: ["Spend money", mode],
+  delete: ["Delete things", mode],
+  approvalHours: [
+    "Requests wait for",
+    (v) => (v === 24 ? "1 day" : `${v} hours`),
+  ],
+  // its name before 2026-12-31: old entries still have it
+  approvalDays: ["Requests wait for", (v) => `${v} days`],
+  blockedSites: [
+    "Blocked websites",
+    (v) => (Array.isArray(v) && v.length ? v.join(", ") : "None"),
+  ],
+};
 
 const voice = (v: unknown) => {
   const found = VOICES.find((o) => o.id === v);

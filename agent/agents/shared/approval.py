@@ -12,13 +12,13 @@ stays behind the walls between companies.
 from __future__ import annotations
 
 import json
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from typing import TypedDict
 
 from langchain_core.tools import BaseTool
 from langgraph.graph import START, StateGraph
 
-from .run import Waits
+from .run import PastStep, Waits
 from .tools.policy import NoAnswer
 
 MOST_ABOUT = 5_000  # characters
@@ -61,10 +61,13 @@ async def run(tool: Callable[[], Awaitable[str]], look: Callable[[], Awaitable[s
     return str(done.value["text"])
 
 
-async def look(tools: Mapping[str, BaseTool], args: Mapping[str, object], call_id: str) -> str:
+async def look(tools: Mapping[str, BaseTool], args: Mapping[str, object], call_id: str, steps: Sequence[PastStep] = ()) -> str:
     """What is behind the ids, read by our code from the app itself. Never the words of the model. What can't be read is
     left out: the founder still sees the action."""
     found = []
+    if block := block_before(steps, args.get("block_id")):
+        found.append("Is there now\n" + "\n".join(lines(block[0])))
+        args = {**args, "page_id": block[1]}
     for name, (opens, title) in OPEN.items():
         ids = args.get(name) or []
         if opens not in tools:
@@ -80,6 +83,20 @@ async def look(tools: Mapping[str, BaseTool], args: Mapping[str, object], call_i
             if not text.startswith("FAILED"):
                 found.append(f"{title}\n{readable(text.split('\n', 1)[-1])}")  # without our warning for models
     return "\n\n".join(found)
+
+
+def block_before(steps: Sequence[PastStep], id: object) -> tuple[object, object] | None:
+    """A block of a Notion page as it is now, and its page. No tool opens one block, but the agent only knows its id
+    from the list of blocks it has just read, and that answer is saved."""
+    for step in reversed(steps):
+        if id and step.tool == "notion_list_blocks" and step.status == "done":
+            start = (step.output or "").find(f'{{"block_id": {json.dumps(id)}')
+            try:
+                if start >= 0:
+                    return json.JSONDecoder().raw_decode(step.output or "", start)[0], (step.input or {}).get("page_id")
+            except ValueError:  # the list was too long and is cut off inside this block
+                continue
+    return None
 
 
 def readable(text: str) -> str:

@@ -82,7 +82,7 @@ async def use(policy: Policy, run: Run, name: str, args: dict[str, object], at: 
         return str(message.content)
 
     try:
-        text = await approval.run(call, lambda: approval.look(tools, args, str(at.call_id)))
+        text = await approval.run(call, lambda: approval.look(tools, args, str(at.call_id), run.steps))
     except ValueError as error:  # arguments that don't fit: the model may try again
         raise ToolFailed(f"FAILED: {str(error)[:400]}") from error
     if text.startswith("FAILED"):

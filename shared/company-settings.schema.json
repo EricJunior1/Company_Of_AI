@@ -5,7 +5,7 @@
   "description": "The limits and permissions every agent of a company works under. The whole value is sent each time, so sending it twice does no harm. The tenant comes from the login session, never from the body. Stored in company_settings.settings. Also required: dailyUsd <= monthlyUsd. Agents and server/policy must read these, not copies.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["paused", "timeZone", "quietHours", "quietFrom", "quietTo", "unclear", "monthlyUsd", "dailyUsd", "warnAt", "computerMinutes", "whenStuck", "drafts", "edits", "send", "post", "signup", "spend", "delete", "approvalDays", "blockedSites"],
+  "required": ["paused", "timeZone", "quietHours", "quietFrom", "quietTo", "unclear", "monthlyUsd", "dailyUsd", "warnAt", "computerMinutes", "whenStuck", "drafts", "edits", "send", "post", "signup", "spend", "delete", "approvalHours", "blockedSites"],
   "properties": {
     "paused": { "type": "boolean", "description": "Stops every agent before its next step" },
     "timeZone": { "type": "string", "description": "IANA name. Decides when a day starts for dailyUsd, computerMinutes and quiet hours" },
@@ -25,7 +25,7 @@
     "signup": { "$ref": "#/$defs/mode" },
     "spend": { "$ref": "#/$defs/mode" },
     "delete": { "$ref": "#/$defs/mode" },
-    "approvalDays": { "enum": [1, 3, 7], "description": "An unanswered approval is cancelled after this, never approved" },
+    "approvalHours": { "enum": [6, 12, 24], "description": "An unanswered approval is cancelled after this, never approved" },
     "blockedSites": { "type": "array", "maxItems": 100, "uniqueItems": true, "items": { "type": "string", "description": "Domain. Covers its subdomains" } }
   },
   "$defs": {
